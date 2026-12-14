@@ -201,7 +201,9 @@ dalla promessa di effimerita' del vault.
 
 ## Licenza
 
-Vedi [LICENSE.md](LICENSE.md).
+SonarPush è distribuito con licenza GPL-3.0-or-later: vedi [LICENSE](LICENSE). È la licenza richiesta da `matchering`, usato per il mastering.
+
+I brani, i file audio e video e i metadati elaborati con SonarPush restano dei rispettivi titolari dei diritti.
 
 I nuovi master WAV PCM interi e le copie WAV scaricate per la consegna usano
 un’intestazione PCM semplice, verificata senza cambiare i campioni audio.
