@@ -1,0 +1,42 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Asset effimeri: non devono MAI finire nel repository
+vault/
+uploads/
+runtime/
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.mp4
+*.mov
+
+# Credenziali OAuth dei connettori social
+secrets/
+*.token.json
+*.credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+app/static/dist/
+
+# Docker / dati locali
+.docker-data/
+
+# Stato di Celery beat, scritto nella root dal bind mount del container
+celerybeat-schedule*
+/docs/idee
+
+# Note locali del maintainer, non versionate
+CLAUDE.local.md

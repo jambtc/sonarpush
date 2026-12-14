@@ -1,0 +1,149 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: .docker/api/Dockerfile
+    container_name: sonarpush-api
+    entrypoint: ['/app/.docker/api/entrypoint.sh']
+    command: ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000']
+    volumes:
+      - .:/app
+      - vault-data:/vault
+      - artwork-data:/artwork
+      - track-archive-data:/track-archive
+      - model-cache:/model-cache
+    env_file:
+      - .env
+    environment:
+      - SP_ROLE=api
+    depends_on:
+      - postgres
+      - redis
+    expose:
+      - "8000"
+    restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - api
+
+  worker:
+    build:
+      context: .
+      dockerfile: .docker/api/Dockerfile
+    container_name: sonarpush-worker
+    mem_limit: ${SP_WORKER_MEMORY_LIMIT:-8g}
+    cpus: ${SP_WORKER_CPUS:-6.0}
+    entrypoint: ['/app/.docker/api/entrypoint.sh']
+    command: ['celery', '-A', 'app.workers.celery_app', 'worker', '--loglevel=info']
+    volumes:
+      - .:/app
+      - vault-data:/vault
+      - artwork-data:/artwork
+      - track-archive-data:/track-archive
+      - model-cache:/model-cache
+    env_file:
+      - .env
+    environment:
+      - SP_ROLE=worker
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+
+  beat:
+    build:
+      context: .
+      dockerfile: .docker/api/Dockerfile
+    container_name: sonarpush-beat
+    entrypoint: ['/app/.docker/api/entrypoint.sh']
+    command: ['celery', '-A', 'app.workers.celery_app', 'beat', '--loglevel=info']
+    volumes:
+      - .:/app
+      - vault-data:/vault
+      - artwork-data:/artwork
+      - track-archive-data:/track-archive
+    env_file:
+      - .env
+    environment:
+      - SP_ROLE=beat
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sonarpush-db
+    environment:
+      - POSTGRES_DB=${DB_NAME:-sonarpush}
+      - POSTGRES_USER=${DB_USER:-sp_user}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-secret}
+      - TZ=${TZ:-Europe/Rome}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: sonarpush-redis
+    # Persistenza attiva: la coda vive qui. Senza appendonly un restart
+    # perde i job schedulati e un asset resta in vault fino al TTL senza
+    # che nessuno lo pubblichi.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  web-gateway:
+    image: caddy:2-alpine
+    container_name: sonarpush-gateway
+    volumes:
+      - ./.docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - "127.0.0.1:${SP_HTTP_PORT:-30210}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # Profilo opzionale: agenti AI in locale, senza API key e senza costi.
+  # docker compose --profile local-llm up -d
+  ollama:
+    image: ollama/ollama:latest
+    container_name: sonarpush-ollama
+    profiles: ["local-llm"]
+    entrypoint: ["/bin/bash", "/modelfiles/entrypoint.sh"]
+    volumes:
+      - ollama-data:/root/.ollama
+      - ./.docker/ollama:/modelfiles:ro
+    expose:
+      - "11434"
+    restart: unless-stopped
+    # Per GPU: decommentare il blocco deploy qui sotto
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+volumes:
+  db-data:
+  redis-data:
+  caddy-data:
+  caddy-config:
+  ollama-data:
+  # Volume dedicato agli asset effimeri. Non e' un bind mount sull'host:
+  # gli upload non devono mai finire in una cartella sincronizzata o
+  # sotto backup, altrimenti lo shred non garantisce piu' niente.
+  vault-data:
+  # Copertine: persistenti e da includere nel backup. Sono gia' pubbliche
+  # sugli store, quindi non ricadono nelle restrizioni del vault.
+  artwork-data:
+  # Master e materiali privati: backup protetto obbligatorio in produzione.
+  track-archive-data:
+  # Pesi Demucs verificati e persistenti: nessun download durante inferenza.
+  model-cache:

@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+node_modules
+app/static/dist
+docs/idee/*.xlsx
+docs/idee/*.pdf

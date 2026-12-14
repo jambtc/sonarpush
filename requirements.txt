@@ -1,0 +1,41 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+jinja2==3.1.5
+python-multipart==0.0.20
+pydantic==2.10.4
+pydantic-settings==2.7.1
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+celery[redis]==5.4.0
+# kombu arriva con celery, che accetta qualsiasi 5.x: la 5.7.0 vuole redis >= 6.4
+# e al lancio blocca il worker con redis 5.2.1. Fissata all'ultima compatibile.
+kombu==5.6.2
+redis==5.2.1
+httpx==0.28.1
+itsdangerous==2.2.0
+bcrypt==4.2.1
+
+# conversione ICC locale delle copertine (SIP-0027)
+pillow==12.3.0
+
+# masterizzazione di riferimento (SIP-0025)
+numpy==2.5.3
+scipy==1.18.1
+soundfile==0.14.0
+resampy==0.4.3
+statsmodels==0.15.0
+librosa==0.11.0
+matchering @ https://github.com/sergree/matchering/archive/914c9e58939746db1669212645907e7316389d08.tar.gz
+
+# separazione stem locale (SIP-0028): build CPU-only, non la build CUDA
+# (decine di GB in più, inutile su un worker senza GPU).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.0+cpu
+demucs==4.1.0
+
+# dev / qa
+pytest==8.3.4
+pytest-asyncio==0.25.2
+ruff==0.8.6
+mypy==1.14.1

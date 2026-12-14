@@ -1,0 +1,115 @@
+name: Deploy production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Validate required secrets
+        shell: bash
+        run: |
+          test -n "${{ secrets.VPS_HOST }}" || (echo "Missing secret VPS_HOST" && exit 1)
+          test -n "${{ secrets.VPS_USER }}" || (echo "Missing secret VPS_USER" && exit 1)
+          test -n "${{ secrets.VPS_SSH_KEY }}" || (echo "Missing secret VPS_SSH_KEY" && exit 1)
+          test -n "${{ secrets.VPS_APP_PATH }}" || (echo "Missing secret VPS_APP_PATH" && exit 1)
+
+      - name: Configure SSH
+        shell: bash
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${{ secrets.VPS_PORT || '22' }}" -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Deploy application
+        shell: bash
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${{ secrets.VPS_PORT || '22' }}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" 'bash -se' << 'REMOTE'
+          set -euo pipefail
+
+          APP_PATH='${{ secrets.VPS_APP_PATH }}'
+          BRANCH='main'
+
+          test -d "${APP_PATH}/.git" || { echo "Repository not found at ${APP_PATH}"; exit 1; }
+          cd "${APP_PATH}"
+          test -f docker-compose.yml || { echo "docker-compose.yml not found in ${APP_PATH}"; exit 1; }
+          test -f .env || { echo ".env not found in ${APP_PATH}"; exit 1; }
+
+          # File non tracciati (per esempio prove media locali) restano intatti.
+          # Modifiche tracciate bloccano il deploy: non vengono mai scartate.
+          git diff --quiet && git diff --cached --quiet || {
+            echo "Tracked local changes found; deploy stopped."
+            exit 1
+          }
+
+          git fetch origin "${BRANCH}"
+          git switch "${BRANCH}"
+          git merge --ff-only "origin/${BRANCH}"
+
+          docker compose config --quiet
+          docker compose up -d postgres redis api worker beat
+          docker compose build api worker beat
+
+          services_paused=0
+          restore_services() {
+            if [ "${services_paused}" = 1 ]; then
+              docker compose up -d api worker beat
+            fi
+          }
+          trap restore_services EXIT
+
+          # API e scheduler non accodano altro lavoro. Worker termina il render
+          # corrente prima di essere ricreato; i job queued restano nel DB/Redis.
+          docker compose stop api beat
+          services_paused=1
+          for attempt in $(seq 1 360); do
+            active="$(docker compose exec -T worker python -c 'from sqlalchemy import func, select; from app.db import SessionLocal; from app.models import GenerationJob; s=SessionLocal(); print(s.scalar(select(func.count()).select_from(GenerationJob).where(GenerationJob.state.in_(("running", "cancel_requested"))))); s.close()')"
+            if [ "${active}" = 0 ]; then
+              break
+            fi
+            if [ "${attempt}" = 360 ]; then
+              echo "Generation jobs still active after 30 minutes; deploy stopped."
+              exit 1
+            fi
+            echo "Waiting for ${active} active generation job(s)"
+            sleep 5
+          done
+
+          docker compose stop worker
+          docker compose up -d --force-recreate --no-deps api
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T api curl -fsS http://127.0.0.1:8000/healthz >/dev/null; then
+              break
+            fi
+            if [ "${attempt}" = 30 ]; then
+              echo "API health check failed."
+              exit 1
+            fi
+            sleep 2
+          done
+          docker compose up -d --force-recreate --no-deps worker beat
+          docker compose up -d --force-recreate --no-deps web-gateway
+          services_paused=0
+          trap - EXIT
+
+          docker compose exec -T api curl -fsS http://127.0.0.1:8000/healthz
+          docker compose exec -T worker celery -A app.workers.celery_app inspect ping --timeout 10
+          docker compose ps
+          REMOTE

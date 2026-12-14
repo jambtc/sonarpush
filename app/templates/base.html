@@ -1,0 +1,90 @@
+{% set vite = vite_entry('frontend/main.js') %}
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}sonarpush{% endblock %}</title>
+  {% for href in vite.css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  {# Installabile da telefono (SIP-0060). #}
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/static/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#6366f1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  {% block head %}{% endblock %}
+</head>
+<body class="app-body {% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">Vai al contenuto</a>
+  <div class="app-shell">
+    <aside class="app-sidebar">
+      <button type="button" class="sidebar-toggle" data-sidebar-toggle aria-expanded="true" aria-label="Riduci la barra laterale" title="Riduci la barra laterale"><svg aria-hidden="true"><use href="/static/icons.svg#chevron-left"></use></svg></button>
+      <a class="brand" href="/" aria-label="sonarpush, brani">
+        <span class="brand-mark"><svg><use href="/static/icons.svg#music"></use></svg></span>
+        <span><strong>sonar</strong><b>push</b></span>
+      </a>
+      <nav class="app-nav" aria-label="Navigazione principale">
+        <a href="/" class="{{ 'active' if request.url.path == '/' }}"{% if request.url.path == '/' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#grid"></use></svg><span>Brani</span></a>
+        <a href="/raccolte" class="{{ 'active' if request.url.path == '/raccolte' }}"{% if request.url.path == '/raccolte' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#list"></use></svg><span>Raccolte</span></a>
+        <a href="/artisti" class="{{ 'active' if request.url.path == '/artisti' }}"{% if request.url.path == '/artisti' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#user"></use></svg><span>Artisti</span></a>
+        <a href="/anagrafiche/etichette" class="{{ 'active' if request.url.path.startswith('/anagrafiche/etichette') }}"{% if request.url.path.startswith('/anagrafiche/etichette') %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#music"></use></svg><span>Etichette</span></a>
+        <a href="/anagrafiche/distributori" class="{{ 'active' if request.url.path.startswith('/anagrafiche/distributori') }}"{% if request.url.path.startswith('/anagrafiche/distributori') %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#spark"></use></svg><span>Distributori</span></a>
+        <a href="/anagrafiche/enti" class="{{ 'active' if request.url.path.startswith('/anagrafiche/enti') }}"{% if request.url.path.startswith('/anagrafiche/enti') %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#archive"></use></svg><span>Enti di deposito</span></a>
+                <a href="/archivio" class="{{ 'active' if request.url.path == '/archivio' }}"{% if request.url.path == '/archivio' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#archive"></use></svg><span>Archivio</span></a>
+      </nav>
+      {# Sopra il piede, non dentro: quello e' una riga, e la voce finiva
+         accanto al profilo invece che sopra (SIP-0062). #}
+      <button type="button" id="pwa-install" class="sidebar-install" hidden>
+        <svg><use href="/static/icons.svg#plus"></use></svg><span>Installa app</span>
+      </button>
+      <p id="pwa-install-help" class="sub sidebar-install-help" hidden>Su iPhone: Condividi, poi <strong>Aggiungi a schermata Home</strong>.</p>
+      <div class="sidebar-foot">
+        <div class="account"><span class="account-avatar">{{ user.email[:1]|upper }}</span><span class="account-copy"><strong>Profilo</strong><small>{{ user.email }}</small></span></div>
+        <form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="sidebar-logout" aria-label="Esci"><svg><use href="/static/icons.svg#logout"></use></svg></button></form>
+      </div>
+    </aside>
+    <section class="app-stage">
+      <header class="app-topbar">
+        <div><p class="eyebrow">{% block eyebrow %}Studio musicale{% endblock %}</p><h1>{% block page_title %}sonarpush{% endblock %}</h1><p class="page-subtitle">{% block page_subtitle %}{% endblock %}</p></div>
+        <div class="topbar-actions"><div data-vue-island="command-palette"></div>{% block page_actions %}{% endblock %}</div>
+      </header>
+      <main id="main-content" class="app-content" tabindex="-1">{% block content %}{% endblock %}</main>
+    </section>
+  </div>
+  <nav class="mobile-nav" aria-label="Navigazione mobile">
+    <a href="/" class="{{ 'active' if request.url.path == '/' }}"{% if request.url.path == '/' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#grid"></use></svg><span>Brani</span></a>
+        <a href="/archivio" class="{{ 'active' if request.url.path == '/archivio' }}"{% if request.url.path == '/archivio' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#archive"></use></svg><span>Archivio</span></a>
+    <button type="button" data-new-track><svg><use href="/static/icons.svg#plus"></use></svg><span>Nuovo</span></button>
+  </nav>
+  <div id="pwa-update" class="pwa-update" role="status" aria-live="polite" hidden>
+    <span>È disponibile una versione nuova di sonarpush.</span>
+    <span class="inline"><button type="button" class="button button-primary" data-pwa-apply>Aggiorna</button><button type="button" class="button button-ghost" data-pwa-later>Più tardi</button></span>
+  </div>
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+    <form method="dialog" class="dialog-card">
+      <div><p class="eyebrow">Conferma operazione</p><h2 id="confirm-dialog-title">Vuoi continuare?</h2></div>
+      <p id="confirm-dialog-message"></p>
+      <label id="confirm-dialog-field" class="dialog-confirm-field" hidden><span id="confirm-dialog-label"></span><input id="confirm-dialog-input" type="text" autocomplete="off" spellcheck="false" aria-labelledby="confirm-dialog-label"></label>
+      <div class="dialog-actions"><button type="submit" class="button button-ghost" value="cancel">Annulla</button><button type="submit" class="button button-primary" value="confirm">Conferma</button></div>
+    </form>
+  </dialog>
+  <div data-vue-island="track-actions" data-props='{{ {"csrf": csrf_token}|tojson|forceescape }}'></div>
+  <script src="/static/confirm.js" defer></script>
+  <dialog id="download-dialog" class="dialog" aria-labelledby="download-title" aria-describedby="download-status">
+    <div class="dialog-card">
+      <h2 id="download-title">Salva file</h2>
+      <p id="download-status" role="status" aria-live="polite"></p>
+      <div class="dialog-actions"><button type="button" data-download-share disabled>Salva o condividi</button><a class="button button-ghost" data-download-browser target="_blank" rel="noopener noreferrer" hidden>Apri nel browser</a><button type="button" class="button button-ghost" data-download-close>Chiudi</button></div>
+    </div>
+  </dialog>
+  <script src="/static/downloads.js" defer></script>
+  {# Registra il worker, avvisa quando ne arriva uno nuovo e offre
+     l'installazione dove si puo' (SIP-0060, SIP-0062). #}
+  <script src="/static/pwa.js" defer></script>
+  {% if vite.available %}<script type="module" src="{{ vite.file }}"></script>{% endif %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

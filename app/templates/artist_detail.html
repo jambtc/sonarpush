@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.name }} · sonarpush{% endblock %}
+{% block body_class %}page-artists{% endblock %}
+{% block eyebrow %}Profilo artista #{{ profile.id }}{% endblock %}
+{% block page_title %}{{ profile.name }}{% endblock %}
+{% block page_subtitle %}{{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }} con questo profilo.{% endblock %}
+{% block page_actions %}<a class="button button-ghost" href="/artisti">Torna all'elenco</a><button type="button" class="button button-primary" data-artist-edit>Modifica</button>{% endblock %}
+
+{% block content %}
+<div id="artist-profiles" class="artist-workspace">
+  <div id="artist-message" role="status" aria-live="polite"></div>
+
+  {# Si legge, e si modifica quando lo si chiede (SIP-0053): i dati di un
+     profilo non devono stare dentro caselle modificabili per essere letti. #}
+  <section class="panel artist-read" data-artist-read>
+    <dl class="artist-facts">
+      <div><dt>Nome</dt><dd>{{ profile.name }}</dd></div>
+      <div><dt>Presenza negli store</dt><dd>{% if profile.existing_on_stores is none %}<span class="muted">da dichiarare</span>{% elif profile.existing_on_stores %}Profilo già esistente{% else %}Prima pubblicazione{% endif %}</dd></div>
+      <div><dt>Brani</dt><dd>{{ profile.track_count }}</dd></div>
+    </dl>
+    <h3>Collegamenti ufficiali</h3>
+    {% set present = platforms.items()|selectattr('0', 'in', profile.links)|list %}
+    <ul class="artist-links">
+      {% for key, label in platforms.items() %}{% if profile.links.get(key) %}
+      <li><span>{{ label }}</span><a href="{{ profile.links[key] }}" rel="noopener noreferrer" target="_blank">{{ profile.links[key] }}</a></li>
+      {% endif %}{% endfor %}
+    </ul>
+    {% if not profile.links.values()|select|list %}<p class="empty">Nessun collegamento indicato.</p>{% endif %}
+    {% if profile.notes %}<h3>Note interne</h3><p>{{ profile.notes }}</p>{% endif %}
+    <div class="inline"><button type="button" class="button button-ghost" data-delete-artist="{{ profile.id }}" data-after="/artisti" {{ 'disabled' if profile.track_count }}>Elimina profilo</button>{% if profile.track_count %}<span class="sub">Usato da {{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }}: non si elimina.</span>{% endif %}</div>
+  </section>
+
+  <section class="panel" data-artist-editor hidden>
+    <form class="catalog-grid" data-artist-form data-profile-id="{{ profile.id }}" data-after="/artisti/{{ profile.id }}">
+      {% include "_artist_fields.html" %}
+      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Salva</button><button type="button" class="button button-ghost" data-artist-cancel>Annulla</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/artists.js" defer></script>{% endblock %}

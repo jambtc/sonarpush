@@ -1,0 +1,23 @@
+{
+  "name": "sonarpush-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "test:frontend": "vitest run"
+  },
+  "dependencies": {
+    "@audio/denoise-wiener": "0.4.0",
+    "@audio/stft": "2.0.0",
+    "vue": "3.5.21",
+    "wavesurfer.js": "7.12.6"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.1",
+    "@vue/test-utils": "2.4.6",
+    "jsdom": "26.1.0",
+    "vite": "7.1.5",
+    "vitest": "3.2.4"
+  }
+}

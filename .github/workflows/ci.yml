@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+
+    # I test toccano Postgres e Redis per davvero: la guardia brute-force e le
+    # rotte protette non si verificano con dei doppi.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: sonarpush
+          POSTGRES_USER: sp_user
+          POSTGRES_PASSWORD: secret
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sp_user -d sonarpush"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: sonarpush
+      DB_NAME_TEST: sonarpush_test
+      DB_USER: sp_user
+      DB_PASSWORD: secret
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+      SP_SECRET_KEY: ci-secret-key
+      SP_ENV: dev
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Frontend install, test and build
+        run: |
+          npm ci
+          npm run test:frontend
+          npm run build
+
+      # I test di SIP-0008 generano e renderizzano audio con ffmpeg invece di
+      # portarsi dietro dei binari nel repository.
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt -r requirements-midi-runtime.txt
+          pip install --no-deps --require-hashes -r requirements-midi-model.txt
+
+      - name: Create test database
+        run: |
+          PGPASSWORD=secret psql -h localhost -U sp_user -d sonarpush -c "CREATE DATABASE sonarpush_test;"
+        continue-on-error: true
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Type check
+        run: mypy app
+
+      - name: Migrations apply cleanly
+        run: alembic upgrade head
+
+      - name: Migrations match the models
+        # Fallisce se un modello e' cambiato senza la migrazione corrispondente.
+        run: alembic check
+
+      - name: Tests
+        run: pytest
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Validate compose file
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Build images
+        run: docker compose build api

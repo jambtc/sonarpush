@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Brani · sonarpush{% endblock %}
+{% block body_class %}page-tracks{% endblock %}
+{% block eyebrow %}Catalogo operativo{% endblock %}
+{% block page_title %}I tuoi brani{% endblock %}
+{% block page_subtitle %}Riprendi lavoro dal punto giusto.{% endblock %}
+{% block page_actions %}<a class="button button-ghost" href="/raccolte"><svg><use href="/static/icons.svg#list"></use></svg>Raccolte</a><button type="button" class="button button-primary" id="new-track" data-new-track><svg><use href="/static/icons.svg#plus"></use></svg>Nuovo brano</button>{% endblock %}
+
+{% block content %}
+<div id="homepage" data-track-count="{{ result.rows|length }}">
+  <div id="homepage-message" role="status" aria-live="polite"></div>
+  <section class="metric-strip" aria-label="Riepilogo catalogo">
+    <a href="/?vista=aperti" class="metric-card"><span class="metric-icon metric-violet">●</span><span><small>Da completare</small><strong>{{ summary.open }}</strong></span></a>
+    <a href="/?vista=aperti&amp;stato=ready" class="metric-card"><span class="metric-icon metric-green">✓</span><span><small>Pronti per consegna</small><strong>{{ summary.ready }}</strong></span></a>
+    <div class="metric-card"><span class="metric-icon metric-cyan">↻</span><span><small>Job in corso</small><strong>{{ summary.active_jobs }}</strong></span></div>
+  </section>
+  <section class="catalog-toolbar" aria-label="Filtri catalogo">
+    <nav class="segmented" aria-label="Vista lavorazione">
+      <a href="{{ page_url(vista='aperti', pagina=1) }}" class="{{ 'current' if result.view == 'aperti' }}">Aperti</a>
+      <a href="{{ page_url(vista='tutti', pagina=1) }}" class="{{ 'current' if result.view == 'tutti' }}">Tutti</a>
+      <a href="{{ page_url(vista='conclusi', pagina=1) }}" class="{{ 'current' if result.view == 'conclusi' }}">Conclusi</a>
+    </nav>
+    <form method="get" action="/" class="catalog-search">
+      <input type="hidden" name="vista" value="{{ result.view }}"><input type="hidden" name="pagina" value="1">
+      <label><span class="sr-only">Ricerca</span><input type="search" name="q" value="{{ result.q }}" maxlength="255" placeholder="Cerca titolo, artista o codice"></label>
+      <details class="filter-drawer"><summary>Filtri{% if result.status %}<span class="filter-count">1</span>{% endif %}</summary><div class="filter-panel">
+        <label>Stato<select name="stato"><option value="">Tutti gli stati</option>{% for code, label in status_labels.items() %}<option value="{{ code }}" {{ 'selected' if result.status == code }}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Ordina<select name="ordina"><option value="release_date" {{ 'selected' if result.sort == 'release_date' }}>Data pubblicazione</option><option value="updated_at" {{ 'selected' if result.sort == 'updated_at' }}>Ultimo aggiornamento</option><option value="title" {{ 'selected' if result.sort == 'title' }}>Titolo</option></select></label>
+        <label>Direzione<select name="direzione"><option value="desc" {{ 'selected' if result.order == 'desc' }}>Decrescente</option><option value="asc" {{ 'selected' if result.order == 'asc' }}>Crescente</option></select></label>
+        <label>Per pagina<select name="per_pagina">{% for size in page_sizes %}<option value="{{ size }}" {{ 'selected' if result.page_size == size }}>{{ size }}</option>{% endfor %}</select></label>
+        <button type="submit" class="button button-primary">Applica</button>
+      </div></details>
+    </form>
+    <div class="layout-switch" role="group" aria-label="Aspetto elenco"><button type="button" data-catalog-layout="grid" aria-pressed="true">Griglia</button><button type="button" data-catalog-layout="list" aria-pressed="false">Lista</button></div>
+  </section>
+  {% if catalog_empty %}
+  <section class="empty-stage"><span class="empty-art"><svg><use href="/static/icons.svg#music"></use></svg></span><p class="eyebrow">Primo passo</p><h2>Nessun brano ancora</h2><p>Carica dati, master e copertina. Sonarpush ti guiderà fino alla consegna.</p><button type="button" class="button button-primary" id="new-track-empty" data-new-track>Crea primo brano</button></section>
+  {% elif not result.rows %}
+  <section class="empty-stage"><h2>Nessun risultato per questi filtri</h2><p>Prova ricerca diversa oppure rimuovi filtri.</p><a class="button button-ghost" href="{{ page_url(vista='aperti', q='', stato='', pagina=1) }}">Azzera filtri</a></section>
+  {% else %}
+  <ul class="track-grid">
+    {% for row in result.rows %}
+    <li class="track-card" data-track-row="{{ row.track.id }}">
+      <a class="track-cover" href="/brani/{{ row.track.id }}">
+        {% if row.has_cover %}<img src="/api/tracks/{{ row.track.id }}/artwork?thumbnail=1&amp;v={{ row.track.updated_at.timestamp()|int }}" width="640" height="640" alt="Copertina di {{ row.track.title }}" loading="{{ 'eager' if loop.index <= 4 else 'lazy' }}">
+        {% else %}<span class="cover-empty"><svg><use href="/static/icons.svg#music"></use></svg><small>Copertina mancante</small></span>{% endif %}
+        <span class="cover-shade"></span><span class="track-progress-label">{{ row.progress }}%</span>
+      </a>
+      <div class="track-card-body">
+        <div class="track-heading"><div><h2><a href="/brani/{{ row.track.id }}">{{ row.track.title }}</a></h2><p>{{ row.track.catalog.artist or 'Artista da indicare' }}{% if row.track.catalog.version %} · {{ row.track.catalog.version }}{% endif %}</p></div>{% if row.track.closed_at %}<span class="state state-closed">Concluso</span>{% endif %}</div>
+        <div class="progress-line" role="progressbar" aria-label="Avanzamento" aria-valuenow="{{ row.progress }}" aria-valuemin="0" aria-valuemax="100"><span style="--progress: {{ row.progress }}%"></span></div>
+        <div class="track-phases"><span class="done">Materiali</span><span class="{{ 'done' if row.progress >= 50 }}">Preparazione</span><span class="{{ 'done' if row.progress >= 75 }}">Consegna</span><span class="{{ 'done' if row.progress == 100 }}">Pubblicazione</span></div>
+        <div class="states">{% for state in row.states %}<span class="state state-{{ state }}">{{ status_labels[state] }}</span>{% else %}<span class="state state-draft">Nessuna release</span>{% endfor %}</div>
+        {% if not row.track.closed_at %}<a class="next-step" href="{{ row.next_href }}"><span><small>Prossima azione</small><strong>{{ row.next_action }}</strong></span><b aria-hidden="true">→</b></a>{% endif %}
+        <div class="track-card-foot"><span>{% if row.identifiers %}{{ row.identifiers }} codici confermati{% else %}Codici da registrare{% endif %}</span>{% if row.track.closed_at %}<button type="button" class="text-action" data-reopen="{{ row.track.id }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">Riapri</button><button type="button" class="text-action danger" data-delete-track="{{ row.track.id }}" data-track-title="{{ row.track.title }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">Elimina</button>{% else %}<a class="text-action" href="/brani/{{ row.track.id }}#concludi">Concludi</a>{% endif %}<span class="playlist-host"><button type="button" class="text-action" data-playlist-menu="{{ row.track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ row.track.title }}">Aggiungi alla playlist</button></span></div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <nav class="pagination" aria-label="Paginazione">{% if result.page > 1 %}<a href="{{ page_url(pagina=result.page - 1) }}">← Precedente</a>{% endif %}<span>Pagina {{ result.page }} di {{ result.pages }} · {{ result.total }} bran{{ 'o' if result.total == 1 else 'i' }}</span>{% if result.page < result.pages %}<a href="{{ page_url(pagina=result.page + 1) }}">Successiva →</a>{% endif %}</nav>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script type="application/json" data-playlists>{{ collections|tojson }}</script><script src="/static/playlist-menu.js" defer></script>{% if not vite.available %}<script src="/static/homepage.js" defer></script>{% endif %}{% endblock %}

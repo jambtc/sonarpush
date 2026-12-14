@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sonarpush &middot; accesso</title>
+  {% set vite = vite_entry('frontend/main.js') %}
+  {% for href in vite.css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-story" aria-label="sonarpush">
+      <a class="brand" href="/"><span class="brand-mark"><svg><use href="/static/icons.svg#music"></use></svg></span><span><strong>sonar</strong><b>push</b></span></a>
+      <div><p class="eyebrow">Music release workspace</p><h1>Dal master<br>alla pubblicazione.</h1><p>Brani, crediti, media e distribuzione in un unico flusso chiaro.</p></div>
+      <p class="login-foot">Archivio privato · Controllo umano · File lossless</p>
+    </section>
+    <section class="login-card">
+    <div><p class="eyebrow">Area riservata</p><h2>Bentornato</h2><p class="sub">Accedi al tuo studio.</p></div>
+
+    {% if error %}
+    <p class="error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <form action="/login" method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next }}">
+
+      <label>
+        Email
+        <input type="email" name="email" autocomplete="username" required autofocus>
+      </label>
+
+      <label>
+        Password
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+
+      <button type="submit" class="button button-primary">Entra</button>
+    </form>
+    </section>
+  </main>
+  {% if vite.available %}<script type="module" src="{{ vite.file }}"></script>{% endif %}
+</body>
+</html>

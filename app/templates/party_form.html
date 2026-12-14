@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Nuovo · {{ title }} · sonarpush{% endblock %}
+{% block body_class %}page-artists{% endblock %}
+{% block eyebrow %}Anagrafiche{% endblock %}
+{% block page_title %}Nuovo soggetto{% endblock %}
+{% block page_subtitle %}Un nome solo, anche quando fa più cose.{% endblock %}
+{% block page_actions %}<a class="button button-ghost" href="/anagrafiche/{{ kind }}">Torna all'elenco</a>{% endblock %}
+
+{% block content %}
+<div id="party-workspace" class="artist-workspace" data-kind="{{ kind }}">
+  <div id="party-message" role="status" aria-live="polite"></div>
+  <section class="panel">
+    <form class="catalog-grid" data-party-form data-after="/anagrafiche/{{ kind }}">
+      {% include "_party_fields.html" %}
+      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Crea</button><a class="button button-ghost" href="/anagrafiche/{{ kind }}">Annulla</a></div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/parties.js" defer></script>{% endblock %}

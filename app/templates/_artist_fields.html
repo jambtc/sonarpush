@@ -1,0 +1,5 @@
+{# Campi di un profilo artista, usati dalla creazione e dalla modifica. #}
+<label>Nome artista<input name="name" value="{{ profile.name if profile else '' }}" required maxlength="255" autocomplete="off"></label>
+<label>Presenza negli store<select name="existing_on_stores"><option value="" {{ 'selected' if not profile or profile.existing_on_stores is none }}>Da dichiarare</option><option value="true" {{ 'selected' if profile and profile.existing_on_stores == true }}>Profilo già esistente</option><option value="false" {{ 'selected' if profile and profile.existing_on_stores == false }}>Prima pubblicazione</option></select></label>
+{% for key, label in platforms.items() %}<label>{{ label }}<input type="url" name="link_{{ key }}" value="{{ profile.links.get(key, '') if profile else '' }}" maxlength="512" placeholder="https://"></label>{% endfor %}
+<label class="catalog-wide">Note interne<textarea name="notes" maxlength="1000" rows="2">{{ profile.notes if profile else '' }}</textarea></label>

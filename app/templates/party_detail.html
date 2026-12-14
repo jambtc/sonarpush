@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ party.name }} · sonarpush{% endblock %}
+{% block body_class %}page-artists{% endblock %}
+{% block eyebrow %}{{ title }}{% endblock %}
+{% block page_title %}{{ party.name }}{% endblock %}
+{% block page_subtitle %}{% if party.usage %}Usato da {{ party.usage }} bran{{ 'o' if party.usage == 1 else 'i' }}.{% else %}Non ancora usato da nessun brano.{% endif %}{% endblock %}
+{% block page_actions %}<a class="button button-ghost" href="/anagrafiche/{{ kind }}">Torna all'elenco</a><button type="button" class="button button-primary" data-party-edit>Modifica</button>{% endblock %}
+
+{% block content %}
+<div id="party-workspace" class="artist-workspace" data-kind="{{ kind }}">
+  <div id="party-message" role="status" aria-live="polite"></div>
+
+  <section class="panel artist-read" data-party-read>
+    <dl class="artist-facts">
+      <div><dt>Nome</dt><dd>{{ party.name }}</dd></div>
+      <div><dt>Ruoli</dt><dd>{% for key in party.roles %}{{ roles[key][1] }}{% if not loop.last %} · {% endif %}{% else %}<span class="muted">nessuno</span>{% endfor %}</dd></div>
+      <div><dt>Brani</dt><dd>{{ party.usage }}</dd></div>
+    </dl>
+    {% if party.website %}<h3>Sito</h3><p><a href="{{ party.website }}" rel="noopener noreferrer" target="_blank">{{ party.website }}</a></p>{% endif %}
+    {% if party.notes %}<h3>Note interne</h3><p>{{ party.notes }}</p>{% endif %}
+    <div class="inline"><button type="button" class="button button-ghost" data-delete-party="{{ party.id }}" data-after="/anagrafiche/{{ kind }}" {{ 'disabled' if party.usage }}>Elimina</button>{% if party.usage %}<span class="sub">Usato da {{ party.usage }} bran{{ 'o' if party.usage == 1 else 'i' }}: non si elimina.</span>{% endif %}</div>
+  </section>
+
+  <section class="panel" data-party-editor hidden>
+    <form class="catalog-grid" data-party-form data-party-id="{{ party.id }}" data-after="/anagrafiche/{{ kind }}/{{ party.id }}">
+      {% include "_party_fields.html" %}
+      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Salva</button><button type="button" class="button button-ghost" data-party-cancel>Annulla</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/parties.js" defer></script>{% endblock %}

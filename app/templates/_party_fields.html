@@ -1,0 +1,10 @@
+{# Campi di un soggetto, usati dalla creazione e dalla modifica. #}
+<label>Nome<input name="name" value="{{ party.name if party else '' }}" required maxlength="255" autocomplete="off"></label>
+<label>Sito ufficiale, facoltativo<input type="url" name="website" value="{{ party.website if party else '' }}" maxlength="512" placeholder="https://"></label>
+<fieldset class="catalog-wide"><legend>Ruoli</legend>
+<p class="sub">Un soggetto può averne più di uno: DistroKid è etichetta e distributore insieme.</p>
+{% for key, info in roles.items() %}
+<label class="check"><input type="checkbox" name="role" value="{{ key }}" {{ 'checked' if (party and key in party.roles) or (not party and key == role) }}> {{ info[1] }}</label>
+{% endfor %}
+</fieldset>
+<label class="catalog-wide">Note interne<textarea name="notes" maxlength="1000" rows="2">{{ party.notes if party else '' }}</textarea></label>
