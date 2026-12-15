@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.agents.llm import LlmUnavailable
 from app.agents.llm import generate as llm_generate
@@ -26,6 +26,9 @@ HOOK_LIMIT = 90
 # detto ogni volta che il numero si legge.
 CAPTION_LIMIT = 3000
 HASHTAG_LIMIT = 10
+
+URL = re.compile(r"\(?(?:https?://|www\.)\S+", re.IGNORECASE)
+TRAILING_HASHTAGS = re.compile(r"(?:(?:^|\s+)#\w+)+\s*$")
 
 STYLE = (
     "prima persona, spazio a un'emozione o a un ricordo legato al brano; "
@@ -61,8 +64,10 @@ def build_prompt(
     ]
     if brief:
         lines.append(f"Indicazioni dell'artista: {brief}")
+    # The link is never given to the model: small models drop it or rewrite it.
+    no_links = "Nella caption non scrivere indirizzi web ne' «link in bio»"
     if smartlink:
-        lines.append(f"Link da citare nella caption: {smartlink}")
+        no_links += ": il link al brano viene aggiunto da solo in fondo"
 
     lines += [
         "",
@@ -70,12 +75,13 @@ def build_prompt(
         "Per ciascuna:",
         f"- hook: massimo {HOOK_LIMIT} caratteri, la frase sovraimpressa"
         " nei primi secondi;",
-        "- caption: 2-4 righe, con una sola call to action;",
+        "- caption: 2-4 righe, con una sola call to action, senza hashtag;",
         f"- hashtags: massimo {HASHTAG_LIMIT}, separati da spazio,"
         " ognuno con #.",
         "",
         "Non promettere numeri di ascolti, non citare classifiche, non inventare",
         "recensioni o riconoscimenti.",
+        f"{no_links}.",
         "",
         "Rispondi SOLO con un array JSON, senza testo prima o dopo:",
         '[{"hook": "...", "caption": "...", "hashtags": "#uno #due"}]',
@@ -104,6 +110,7 @@ def parse_response(raw: str, variants: int) -> list[ContentIdea]:
         hook = str(entry.get("hook", "")).strip()
         caption = str(entry.get("caption", "")).strip()
         hashtags = str(entry.get("hashtags", "")).strip()
+        caption, hashtags = _tidy(caption, hashtags)
         if not hook or not caption:
             continue
         ideas.append(_clamp(ContentIdea(hook, caption, hashtags)))
@@ -111,6 +118,30 @@ def parse_response(raw: str, variants: int) -> list[ContentIdea]:
     if not ideas:
         raise ValueError("nessuna proposta utilizzabile")
     return ideas
+
+
+def _tidy(caption: str, hashtags: str) -> tuple[str, str]:
+    """Drop the links written by the model and move trailing hashtags to their field."""
+    caption = URL.sub("", caption).strip()
+    trailing = TRAILING_HASHTAGS.search(caption)
+    if trailing is None:
+        return caption, hashtags
+
+    tags = {tag.lower(): tag for tag in trailing.group().split()}
+    for tag in hashtags.split():
+        tags.pop(tag.lower(), None)
+    return (
+        caption[: trailing.start()].rstrip(),
+        " ".join([hashtags, *tags.values()]).strip(),
+    )
+
+
+def with_link(idea: ContentIdea, smartlink: str | None) -> ContentIdea:
+    """Put the track link at the end of the caption, within the length limit."""
+    if not smartlink:
+        return idea
+    room = CAPTION_LIMIT - len(smartlink) - 1
+    return replace(idea, caption=f"{idea.caption[:room].rstrip()}\n{smartlink}")
 
 
 def _clamp(idea: ContentIdea) -> ContentIdea:
@@ -193,7 +224,7 @@ def generate(
         return GenerationResult(ideas=fallback, source="template")
 
     try:
-        ideas = parse_response(raw, variants)
+        ideas = [with_link(idea, smartlink) for idea in parse_response(raw, variants)]
     except (ValueError, json.JSONDecodeError):
         # Il modello ha risposto ma non in modo utilizzabile: vale come
         # indisponibilita', non come errore da propagare alla campagna.
