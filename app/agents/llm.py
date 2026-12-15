@@ -54,7 +54,9 @@ def _ollama(prompt: str, model: str) -> str:
     settings = get_settings()
     response = httpx.post(
         settings.sp_llm_endpoint,
-        json={"model": model, "prompt": prompt, "stream": False},
+        # Reasoning models would spend the whole timeout thinking; models
+        # without reasoning accept the flag and ignore it.
+        json={"model": model, "prompt": prompt, "stream": False, "think": False},
         timeout=_timeout(),
     )
     response.raise_for_status()
