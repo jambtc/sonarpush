@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from app.agents import content
@@ -68,6 +70,44 @@ def test_parse_respects_the_requested_number_of_variants():
     )
 
     assert len(content.parse_response(raw, 3)) == 3
+
+
+def _caption_and_tags(caption: str, hashtags: str = "") -> tuple[str, str]:
+    raw = json.dumps([{"hook": "h", "caption": caption, "hashtags": hashtags}])
+    idea = content.parse_response(raw, 1)[0]
+    return idea.caption, idea.hashtags
+
+
+def test_hashtags_at_the_end_of_the_caption_move_to_their_field():
+    assert _caption_and_tags("Ascolta il brano. #Uno #Due") == (
+        "Ascolta il brano.",
+        "#Uno #Due",
+    )
+
+
+def test_moved_hashtags_do_not_repeat_the_existing_ones():
+    assert _caption_and_tags("Testo\n#uno #tre", "#Uno #due") == (
+        "Testo",
+        "#Uno #due #tre",
+    )
+
+
+def test_a_hashtag_inside_a_sentence_stays_in_the_caption():
+    assert _caption_and_tags("Il mio #brano nuovo", "#a") == (
+        "Il mio #brano nuovo",
+        "#a",
+    )
+
+
+def test_links_written_by_the_model_are_removed():
+    caption, _ = _caption_and_tags("Ascolta qui: https://open.spotify.it/track/x")
+
+    assert caption == "Ascolta qui:"
+
+
+def test_a_caption_made_only_of_hashtags_is_not_usable():
+    with pytest.raises(ValueError):
+        _caption_and_tags("#uno #due")
 
 
 # ── limiti di piattaforma ──────────────────────────────────────────────────
@@ -169,10 +209,39 @@ def test_generate_uses_the_model_output_when_valid(monkeypatch):
     assert result.ideas[0].hook == "dal modello"
 
 
+def test_generate_replaces_a_wrong_link_with_the_real_one(monkeypatch):
+    raw = json.dumps(
+        [{"hook": "h", "caption": "Ascolta: https://open.spotify.it/track/x #a"}]
+    )
+    monkeypatch.setattr(content, "llm_generate", lambda prompt, analysis=False: raw)
+
+    idea = content.generate("Brano", smartlink="https://ffm.to/brano").ideas[0]
+
+    assert idea.caption == "Ascolta:\nhttps://ffm.to/brano"
+    assert idea.hashtags == "#a"
+
+
+def test_generate_without_a_link_adds_nothing(monkeypatch):
+    raw = json.dumps([{"hook": "h", "caption": "Testo", "hashtags": "#a"}])
+    monkeypatch.setattr(content, "llm_generate", lambda prompt, analysis=False: raw)
+
+    assert content.generate("Brano").ideas[0].caption == "Testo"
+
+
+def test_a_long_caption_never_cuts_the_link(monkeypatch):
+    raw = json.dumps([{"hook": "h", "caption": "x" * 9000, "hashtags": ""}])
+    monkeypatch.setattr(content, "llm_generate", lambda prompt, analysis=False: raw)
+
+    caption = content.generate("B", smartlink="https://ffm.to/brano").ideas[0].caption
+
+    assert len(caption) == content.CAPTION_LIMIT
+    assert caption.endswith("\nhttps://ffm.to/brano")
+
+
 # ── prompt ─────────────────────────────────────────────────────────────────
 
 
-def test_prompt_carries_brief_and_smartlink():
+def test_prompt_carries_the_brief_but_not_the_link():
     prompt = content.build_prompt(
         title="Brano",
         variants=2,
@@ -182,7 +251,8 @@ def test_prompt_carries_brief_and_smartlink():
     )
 
     assert "tono malinconico" in prompt
-    assert "https://ffm.to/brano" in prompt
+    # The code adds the link: a small model drops it or rewrites it.
+    assert "https://ffm.to/brano" not in prompt
     # Nessuna destinazione nel prompt: un testo solo (revisione 2026-09-21).
     for gone in ("instagram", "tiktok", "youtube", "facebook"):
         assert gone not in prompt.lower(), gone
