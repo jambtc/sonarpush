@@ -44,6 +44,9 @@ jobs:
           ssh -i ~/.ssh/deploy_key -p "${{ secrets.VPS_PORT || '22' }}" "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" 'bash -se' << 'REMOTE'
           set -euo pipefail
 
+          # This script is read from stdin: every `exec` needs </dev/null,
+          # otherwise it swallows the lines that follow.
+
           APP_PATH='${{ secrets.VPS_APP_PATH }}'
           BRANCH='main'
 
@@ -80,7 +83,7 @@ jobs:
           docker compose stop api beat
           services_paused=1
           for attempt in $(seq 1 360); do
-            active="$(docker compose exec -T worker python -c 'from sqlalchemy import func, select; from app.db import SessionLocal; from app.models import GenerationJob; s=SessionLocal(); print(s.scalar(select(func.count()).select_from(GenerationJob).where(GenerationJob.state.in_(("running", "cancel_requested"))))); s.close()')"
+            active="$(docker compose exec -T worker python -c 'from sqlalchemy import func, select; from app.db import SessionLocal; from app.models import GenerationJob; s=SessionLocal(); print(s.scalar(select(func.count()).select_from(GenerationJob).where(GenerationJob.state.in_(("running", "cancel_requested"))))); s.close()' </dev/null)"
             if [ "${active}" = 0 ]; then
               break
             fi
@@ -95,7 +98,7 @@ jobs:
           docker compose stop worker
           docker compose up -d --force-recreate --no-deps api
           for attempt in $(seq 1 30); do
-            if docker compose exec -T api curl -fsS http://127.0.0.1:8000/healthz >/dev/null; then
+            if docker compose exec -T api curl -fsS http://127.0.0.1:8000/healthz </dev/null >/dev/null; then
               break
             fi
             if [ "${attempt}" = 30 ]; then
@@ -109,7 +112,16 @@ jobs:
           services_paused=0
           trap - EXIT
 
-          docker compose exec -T api curl -fsS http://127.0.0.1:8000/healthz
-          docker compose exec -T worker celery -A app.workers.celery_app inspect ping --timeout 10
+          docker compose exec -T api curl -fsS http://127.0.0.1:8000/healthz </dev/null
+          for attempt in $(seq 1 6); do
+            if docker compose exec -T worker celery -A app.workers.celery_app inspect ping --timeout 10 </dev/null; then
+              break
+            fi
+            if [ "${attempt}" = 6 ]; then
+              echo "Worker did not answer."
+              exit 1
+            fi
+            sleep 5
+          done
           docker compose ps
           REMOTE
