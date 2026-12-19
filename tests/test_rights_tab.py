@@ -29,22 +29,18 @@ def _panel(page: str, tab: str) -> str:
 
 
 def test_the_tabs_follow_the_order_of_the_work(logged_client, track):
-    """Diritti, distribuzione e codici vengono dopo i materiali, in
-
-    quest'ordine: si deposita prima di consegnare, e i codici arrivano dopo
-    la consegna (SIP-0046, rivisto il 2026-09-27).
-    """
+    """Credits and documents come first. Delivery follows production."""
     page = logged_client.get(f"/brani/{track.id}").text
     tabs = re.findall(r'<button type="button" id="tab-(\w+)"', page)
     assert tabs == [
         "dati",
-        "foto",
-        "copertina",
-        "file",
-        "materiali",
-        "video",
         "diritti",
         "documentazione",
+        "file",
+        "foto",
+        "copertina",
+        "video",
+        "materiali",
         "release",
         "identificativi",
         "promozione",

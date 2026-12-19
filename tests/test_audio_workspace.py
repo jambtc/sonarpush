@@ -326,7 +326,7 @@ def test_without_a_queued_measurement_the_command_comes_back(
     assert "Misura del loudness in corso" not in page
 
 
-def test_materials_have_their_own_tab_between_audio_and_video(
+def test_materials_have_their_own_tab_after_video(
     logged_client, db_session, user, track, archive_env, wav_bytes
 ):
     """Stem, MIDI, MP3, tastiere e style escono dall'audio (SIP-0081).
@@ -337,16 +337,16 @@ def test_materials_have_their_own_tab_between_audio_and_video(
     archive.store(db_session, track.id, user.id, "master", io.BytesIO(wav_bytes), "m.wav")
     db_session.commit()
     page = logged_client.get(f"/brani/{track.id}").text
-    # Il tab, fra Audio e Video, sia nella barra larga sia in quella del telefono.
+    # Materials follow video on desktop and mobile.
     assert (
         page.index('data-tab="file"')
-        < page.index('data-tab="materiali"')
         < page.index('data-tab="video"')
+        < page.index('data-tab="materiali"')
     )
     assert (
         page.index('data-mobile-tab="file"')
-        < page.index('data-mobile-tab="materiali"')
         < page.index('data-mobile-tab="video"')
+        < page.index('data-mobile-tab="materiali"')
     )
     audio_index = page.split('data-section-index="audio"', 1)[1].split("</div>", 1)[0]
     for gone in (

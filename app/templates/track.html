@@ -30,23 +30,59 @@
 {% block content %}
 <div id="track-dossier" data-track-id="{{ track.id }}"><div id="catalog-message" role="status" aria-live="polite"></div>
 {% set selected_masters = info.media|selectattr('selected_master')|list %}
-{% set dossier_tabs = [('dati','Brano','Brano','grid'),('foto','Immagini','Immagini','image'),('copertina','Copertina','Cover','cover'),('file','Audio','Audio','music'),('materiali',translate('Materials'),translate('Materials'),'layers'),('video','Video','Video','video'),('diritti','Diritti','Diritti','pen'),('documentazione','Documenti','Documenti','list'),('release','Distribuzione','Distrib.','package'),('identificativi','Codici e link','Codici','link'),('promozione','Promozione','Promo','spark'),
-('concludi','Concludi','Concludi','check')] %}
-{# Su telefono la scelta della sezione viene prima di tutto. Pulsanti con
-   icona mantengono visibili destinazione e sezione corrente senza aprire un
-   menu; la barra scorre lateralmente quando non entra tutta. #}
+{% set groups = [
+  (translate('Identity'), [('dati','Brano','Brano','grid'), ('diritti','Diritti','Diritti','pen'), ('documentazione','Documenti','Documenti','list')]),
+  (translate('Production'), [('file','Audio','Audio','music'), ('foto','Immagini','Immagini','image'), ('copertina','Copertina','Cover','cover'), ('video','Video','Video','video'), ('materiali',translate('Materials'),translate('Materials'),'layers')]),
+  (translate('Distribution'), [('release','Distribuzione','Distrib.','package'), ('identificativi','Codici e link','Codici','link')]),
+  (translate('Promotion'), [('promozione','Promozione','Promo','spark'), ('concludi','Concludi','Concludi','check')])
+] %}
+{% macro section_picker() %}
+<button type="button" class="section-picker" data-open-sections aria-haspopup="dialog" aria-controls="section-list">{{ translate('All sections') }}</button>
+{% endmacro %}
+{% macro advance(target, label) %}
+<button type="button" class="button button-ghost" data-goto-tab="{{ target }}">{{ label }} <span aria-hidden="true">→</span></button>
+{% endmacro %}
+<dialog id="section-list" aria-labelledby="section-list-title">
+  <form method="dialog"><h2 id="section-list-title">{{ translate('All sections') }}</h2><button class="ghost">{{ translate('Close') }}</button></form>
+  {% for group, items in groups %}
+    <h3>{{ group }}</h3>
+    {% for id, label, _, icon in items %}
+      {% set state = info.tab_status.get(id, {}) %}
+      <button type="button" class="ghost" data-goto-tab="{{ id }}">{{ label }}{% if state.get('label') %}<small class="tab-state-{{ state.code }}">{{ state.label }}</small>{% endif %}</button>
+    {% endfor %}
+  {% endfor %}
+</dialog>
+<div class="mobile-sections">
 <nav class="dossier-mobile-nav" role="tablist" aria-label="Sezioni del brano">
-{% for id, label, mobile_label, icon in dossier_tabs %}{% set state = info.tab_status.get(id, {}) %}<button type="button" role="tab" data-mobile-tab="{{ id }}" aria-controls="{{ id }}" aria-selected="false"><svg aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"></use></svg><span>{{ mobile_label }}</span>{% if state.get('label') %}<i class="mobile-tab-state tab-state-{{ state.get('code', 'optional') }}" title="{{ state.get('label') }}"><span class="sr-only"> · {{ state.get('label') }}</span></i>{% endif %}</button>{% endfor %}
+{% for group, items in groups %}
+  {% for id, label, mobile_label, icon in items %}
+  {% set state = info.tab_status.get(id, {}) %}
+  <button type="button" role="tab" data-mobile-tab="{{ id }}" aria-controls="{{ id }}" aria-selected="false"><svg aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"></use></svg><span>{{ mobile_label }}</span>{% if state.get('label') %}<i class="mobile-tab-state tab-state-{{ state.code }}" title="{{ state.label }}"><span class="sr-only"> · {{ state.label }}</span></i>{% endif %}</button>
+  {% endfor %}
+{% endfor %}
 </nav>
+{{ section_picker() }}
+</div>
 <section class="track-hero">
   <div class="track-hero-cover">{% if track_row.has_cover %}<img src="/api/tracks/{{ track.id }}/artwork?thumbnail=1&amp;v={{ track.updated_at.timestamp()|int }}" width="640" height="640" alt="Copertina di {{ track.title }}">{% else %}<svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span>Copertina da completare</span>{% endif %}</div>
   <div class="track-hero-main"><div class="states">{% for state in track_row.states %}<span class="state state-{{ state }}">{{ state }}</span>{% else %}<span class="state state-draft">In preparazione</span>{% endfor %}</div><h2>{{ catalog.artist or 'Artista da indicare' }}</h2><div class="progress-line" role="progressbar" aria-label="Avanzamento brano" aria-valuenow="{{ track_row.progress }}" aria-valuemin="0" aria-valuemax="100"><span style="--progress: {{ track_row.progress }}%"></span></div><p class="sub">{{ track_row.progress }}% completato{% if not track.closed_at %} · {{ track_row.next_action }}{% endif %}</p>{% if selected_masters %}<audio controls preload="metadata" src="/api/catalog/media/{{ selected_masters[0].id }}/preview">Il browser non supporta l'ascolto audio.</audio>{% else %}<a class="button button-ghost" href="#file">Carica master audio</a>{% endif %}</div>
   {% if not track.closed_at %}<a class="next-step" href="{{ track_row.next_href }}"><span><small>Prossima azione</small><strong>{{ track_row.next_action }}</strong></span><b aria-hidden="true">→</b></a>{% endif %}
 </section>
 <div class="dossier-layout">
+<div class="desktop-sections">
 <nav class="dossier-tabs" role="tablist" aria-label="Sezioni brano">
-{% for id, label, mobile_label, icon in dossier_tabs %}{% set state = info.tab_status.get(id, {}) %}<button type="button" id="tab-{{ id }}" class="tab" role="tab" data-tab="{{ id }}" aria-controls="{{ id }}"><span>{{ label }}</span>{% if state.get('label') %}<small class="tab-state tab-state-{{ state.get('code', 'optional') }}">{{ state.get('label') }}</small>{% endif %}</button>{% endfor %}
+{% for group, items in groups %}
+  <div class="dossier-group" role="presentation">
+  <span aria-hidden="true">{{ group }}</span>
+  {% for id, label, _, icon in items %}
+    {% set state = info.tab_status.get(id, {}) %}
+    <button type="button" id="tab-{{ id }}" class="tab" role="tab" data-tab="{{ id }}" aria-controls="{{ id }}" title="{{ state.get('label') or label }}"><span>{{ label }}</span>{% if state.get('label') %}<small class="tab-state tab-state-{{ state.code }}">{{ state.label }}</small>{% endif %}</button>
+  {% endfor %}
+  </div>
+{% endfor %}
 </nav>
+{{ section_picker() }}
+</div>
 <div class="dossier-panels">
 <section id="dati" class="panel dossier-panel" role="tabpanel"><h2>Brano</h2><p>Artista/interprete e autore/compositore sono ruoli distinti. I codici possono arrivare dopo.</p>
 <form id="brano-form" class="catalog-grid">
@@ -62,6 +98,7 @@
 <label data-condition="previous">Data della pubblicazione precedente <small>Solo ripubblicazione</small><input type="date" name="original_release_date" value="{{ catalog.original_release_date or '' }}"></label>
 <p class="field-help catalog-wide">Data effettiva e link della nuova pubblicazione saranno richiesti dopo la consegna.</p>
 <button type="submit">Salva brano</button></form>
+<div class="dossier-advance">{{ advance('diritti', 'Diritti') }}</div>
 </section>
 <section id="file" class="panel dossier-panel" role="tabpanel"><h2>Audio</h2>
 {#- Le prime tre sezioni dell'audio sono una sequenza, non alternative, ed e'
@@ -235,6 +272,7 @@
 {% if info.media|selectattr("role", "in", ["master", "stem"])|selectattr("available")|list %}<button class="danger" type="button" id="delete-archive">Elimina tutti i file audio</button><p class="sub">Per confermare dovrai scrivere ELIMINA.</p>{% else %}<p class="empty">Nessun file audio archiviato da eliminare.</p>{% endif %}
 </section>
 {% for job in info.jobs if job.kind not in ['stems', 'stem_midi', 'stem_backing'] and job.state in ['queued','running','cancel_requested'] %}<div class="job-row" data-generation-job="{{ job.id }}"><p><span class="state state-{{ job.state }}">{{ job.state }}</span> <span data-job-phase>{{ job.phase }}</span> · tentativo {{ job.attempt }} {% if job.error %}<span class="error">{{ job.error }}</span>{% endif %}{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% elif job.state in ['failed','cancelled'] %}<button type="button" data-retry="{{ job.id }}">Riprova</button>{% endif %}</p>{% if job.kind == 'stems' %}<div class="stem-progress" role="progressbar" aria-label="Avanzamento separazione stem" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}"><span data-job-progress-bar style="--progress: {{ job.progress }}%"></span><strong data-job-progress>{{ job.progress }}%</strong></div>{% endif %}</div>{% endfor %}
+<div class="dossier-advance">{{ advance('foto', 'Immagini') }}</div>
 </section>
 {#- I materiali si ricavano dal master definitivo e non servono sempre:
     stavano nell'indice dell'audio alla pari della catena (SIP-0081). Le
@@ -426,6 +464,7 @@
 {% if style_job and style_job.state == 'failed' %}<p class="error">{{ style_job.error or 'Analisi non riuscita.' }}</p><button type="button" data-music-analyze>Riprova</button>{% endif %}
 </section>
 {% for asset in legacy_sources %}{% if asset.storage_path %}<p>Upload legacy #{{ asset.id }}: conserva scadenza originale. <button type="button" class="ghost" data-transfer="{{ asset.id }}">Trasferisci nell'archivio persistente</button></p>{% endif %}{% endfor %}
+<div class="dossier-advance">{{ advance('release', translate('Distribution')) }}</div>
 </section>
 <section id="copertina" class="panel dossier-panel" role="tabpanel"><h2>Copertina</h2>
 <p>Seleziona una immagine della raccolta. Se non è adatta alla consegna, te lo diciamo e puoi chiedere l'adattamento a 3000×3000.</p>
@@ -468,6 +507,7 @@
 {% if not legacy_artwork_info.ok %}<p class="sub">Per la consegna serve JPG o PNG quadrato, almeno 1000 px (3000 consigliati).</p>{% endif %}
 {% endif %}
 <button type="button" class="ghost" data-transfer-artwork>Trasferisci nell'archivio persistente</button>{% endif %}
+<div class="dossier-advance">{{ advance('video', 'Video') }}</div>
 </section>
 <section id="foto" class="panel dossier-panel" role="tabpanel"><h2>Immagini</h2>
 <form id="photo-upload-form" class="inline"><input type="hidden" name="role" value="photo"><label>Foto<input type="file" name="file" accept="image/jpeg,image/png,image/webp" required></label><button>Aggiungi alla collezione</button></form>
@@ -483,6 +523,7 @@
 {% endfor %}
 </ul>
 {% else %}<p class="empty">Nessuna foto caricata.</p>{% endif %}
+<div class="dossier-advance">{{ advance('copertina', 'Copertina') }}{{ advance('video', 'Video') }}</div>
 </section>
 <section id="video" class="panel dossier-panel" role="tabpanel"><h2>Video</h2>
 <div class="section-index" data-section-index="video-sections" role="tablist" aria-label="Strumenti video"><button type="button" role="tab" data-section="video-files" aria-controls="video-files" aria-selected="true">Video e Canvas</button><button type="button" role="tab" data-section="video-promotion" aria-controls="video-promotion" aria-selected="false">Video promozionale</button><button type="button" role="tab" data-section="video-youtube" aria-controls="video-youtube" aria-selected="false">YouTube</button></div>
@@ -602,6 +643,7 @@
 {% endfor %}
 {% for video in info.youtube_videos %}<article><video controls playsinline preload="metadata" src="/api/catalog/media/{{ video.id }}/preview" style="width:100%;aspect-ratio:16/9"></video><div class="inline"><a href="/api/catalog/media/{{ video.id }}/download">Scarica MP4 YouTube</a><button type="button" class="ghost" data-delete-media="{{ video.id }}">Elimina</button></div></article>{% else %}<p class="empty">Il video YouTube generato comparirà qui.</p>{% endfor %}
 </section>
+<div class="dossier-advance">{{ advance('materiali', translate('Materials')) }}</div>
 </section>
 <section id="diritti" class="panel dossier-panel" role="tabpanel"><h2>Diritti</h2>
 <p>Di chi &egrave; quest'opera, dove &egrave; depositata e con quali prove.</p>
@@ -640,6 +682,7 @@
 </fieldset>
 <button type="submit">Salva deposito e quote</button></form>
 </section>
+<div class="dossier-advance">{{ advance('documentazione', 'Documenti') }}</div>
 </section>
 <section id="documentazione" class="panel dossier-panel" role="tabpanel"><h2>Documenti</h2>
 <div class="section-index" data-section-index="documentazione" role="tablist" aria-label="Documenti"><button type="button" role="tab" data-section="documenti" aria-controls="documenti" aria-selected="true">Documenti</button><button type="button" role="tab" data-section="partitura" aria-controls="partitura" aria-selected="false">Partitura</button></div>
@@ -681,6 +724,7 @@
 </ul>
 {% else %}<p class="empty">Nessuno spartito caricato.</p>{% endif %}
 </section>
+<div class="dossier-advance">{{ advance('file', 'Audio') }}</div>
 </section>
 <section id="release" class="panel dossier-panel" role="tabpanel"><h2>Distribuzione</h2>
 <p class="sub">Sonarpush prepara e verifica i materiali; il caricamento sul distributore resta manuale, un passo alla volta.</p>

@@ -1,4 +1,10 @@
 {
+  "Identity": "Identità",
+  "Production": "Produzione",
+  "Distribution": "Distribuzione",
+  "Promotion": "Promozione",
+  "All sections": "Tutte le sezioni",
+  "Close": "Chiudi",
   "WAV delivery container aligned": "Formato WAV di consegna allineato",
   "WAV delivery container to align on export": "Formato WAV da allineare in esportazione",
   "WAV delivery container needs verification": "Formato WAV di consegna da verificare",

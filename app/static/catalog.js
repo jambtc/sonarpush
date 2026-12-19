@@ -25,6 +25,37 @@
   const tabs = [...document.querySelectorAll('.dossier-tabs .tab')];
   const mobileTabs = [...document.querySelectorAll('[data-mobile-tab]')];
   const panels = [...document.querySelectorAll('.dossier-panel')];
+  const picker = root.querySelector('#section-list');
+  const rail = root.querySelector('.dossier-tabs');
+  const allSections = root.querySelector('.desktop-sections .section-picker');
+  function fitNav() {
+    if (!rail?.clientWidth || !allSections) return;
+    allSections.hidden = true;
+    allSections.hidden = rail.scrollWidth <= rail.clientWidth + 1;
+    const active = rail.querySelector('.active');
+    if (active) revealTab(active);
+  }
+  function revealTab(tab) {
+    const list = tab.closest('[role="tablist"]');
+    if (!list?.clientWidth) return;
+    const bounds = list.getBoundingClientRect();
+    const item = tab.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      list.scrollLeft += item.left - bounds.left + (item.width - bounds.width) / 2;
+    }
+  }
+  if (rail && window.ResizeObserver) new ResizeObserver(fitNav).observe(rail.parentElement);
+  document.fonts?.ready.then(fitNav);
+  root.querySelectorAll('[data-open-sections]').forEach(button => {
+    button.addEventListener('click', () => {
+      picker.showModal();
+      picker.querySelector('[aria-current="true"]')?.focus();
+    });
+  });
+  function navigate(id) {
+    if (location.hash !== '#' + id) history.pushState(null, '', '#' + id);
+    activateTab(id);
+  }
   function activateTab(id) {
     // Un'ancora che non e' una tab puo' essere una sezione interna a un
     // pannello (SIP-0043). In quel caso si apre il pannello che la contiene e
@@ -45,20 +76,22 @@
       if (tabs.some(t => t.classList.contains('active'))) return;
     }
     const target = tabs.some(t => t.dataset.tab === id) ? id : tabs[0]?.dataset.tab;
+    picker?.querySelectorAll('[data-goto-tab]').forEach(button => {
+      button.setAttribute('aria-current', String(button.dataset.gotoTab === target));
+    });
     tabs.forEach(t => {
       const active = t.dataset.tab === target;
       t.classList.toggle('active', active);
       t.setAttribute('aria-selected', String(active));
       t.tabIndex = active ? 0 : -1;
+      if (active) revealTab(t);
     });
     mobileTabs.forEach(t => {
       const active = t.dataset.mobileTab === target;
       t.classList.toggle('active', active);
       t.setAttribute('aria-selected', String(active));
       t.tabIndex = active ? 0 : -1;
-      if (active && window.matchMedia('(max-width: 900px)').matches) {
-        t.scrollIntoView({ inline: 'center', block: 'nearest' });
-      }
+      if (active) revealTab(t);
     });
     panels.forEach(p => {
       p.hidden = p.id !== target;
@@ -66,8 +99,7 @@
     });
   }
   tabs.forEach(t => t.addEventListener('click', () => {
-    history.replaceState(null, '', `#${t.dataset.tab}`);
-    activateTab(t.dataset.tab);
+    navigate(t.dataset.tab);
   }));
   tabs.forEach((tab, index) => tab.addEventListener('keydown', event => {
     const keys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'];
@@ -85,8 +117,7 @@
   window.addEventListener('hashchange', () => activateTab(location.hash.slice(1)));
   mobileTabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      history.replaceState(null, '', `#${tab.dataset.mobileTab}`);
-      activateTab(tab.dataset.mobileTab);
+      navigate(tab.dataset.mobileTab);
     });
     tab.addEventListener('keydown', event => {
       const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
@@ -1219,8 +1250,16 @@
   });
   document.querySelectorAll('[data-goto-tab]').forEach(button => {
     button.addEventListener('click', () => {
-      history.replaceState(null, '', `#${button.dataset.gotoTab}`);
-      activateTab(button.dataset.gotoTab);
+      if (picker?.open) picker.close();
+      const id = button.dataset.gotoTab;
+      const tab = tabs.find(item => item.dataset.tab === id);
+      if (!tab) return navigate(id);
+      // Dispatch the same event as a direct selection so video previews stop.
+      tab.click();
+      const panel = document.getElementById(id);
+      panel.tabIndex = -1;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'start' });
     });
   });
 
