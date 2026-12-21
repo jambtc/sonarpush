@@ -82,8 +82,7 @@ export function initTrackRows(root, win = window) {
       const playing = mine && on
       button.closest('[data-track-row]')?.classList.toggle('is-playing', mine)
       button.setAttribute('aria-pressed', String(playing))
-      if (collections) button.textContent = playing ? 'Pausa' : 'Ascolta'
-      else button.setAttribute('aria-label', playing ? button.dataset.labelPause : button.dataset.labelPlay)
+      button.setAttribute('aria-label', playing ? button.dataset.labelPause : button.dataset.labelPlay)
       setIcon(button, playing ? 'pause' : 'play')
     })
     try {

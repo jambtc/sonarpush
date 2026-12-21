@@ -284,6 +284,8 @@ def test_the_dossier_shows_one_text_and_one_gallery(
     assert promo.count("data-publish-copy") == 1
     assert "Ho scritto questo pezzo" in promo
     assert "/thumbnail" in promo
+    assert "Scarica Video" in promo
+    assert "Copia post" in promo
     # Nessuna destinazione da scegliere.
     for gone in ("YouTube", "TikTok", "Instagram", "Facebook"):
         assert gone not in promo, gone
@@ -304,7 +306,7 @@ def test_without_material_the_panel_says_where_to_load_it(logged_client, db_sess
     db_session.add(row)
     db_session.commit()
     promo = _promo(logged_client.get(f"/brani/{row.id}").text)
-    assert "Nessun testo ancora" in promo
+    assert "Racconta la storia del brano" in promo
     assert "Nessun materiale in archivio" in promo
     assert "data-publish-copy" not in promo
     # Il comando per produrlo resta, ed e' l'unica cosa che serve.
@@ -319,7 +321,7 @@ def test_a_link_alone_is_not_a_text_to_publish(logged_client, db_session):
     db_session.add(row)
     db_session.commit()
     promo = _promo(logged_client.get(f"/brani/{row.id}").text)
-    assert "Nessun testo ancora" in promo
+    assert "Racconta la storia del brano" in promo
     assert "data-publish-text" in promo
     assert "open.spotify.com" in promo
 
@@ -349,7 +351,12 @@ def test_every_panel_stays_a_sibling_of_the_others(logged_client, db_session):
             if match.group(1):
                 depths.setdefault(match.group(1), depth)
             depth += 1
-    panels = ["dati", "diritti", "file", "copertina", "video", "promozione"]
+    panels = [
+        "dati", "diritti", "documentazione", "file", "foto", "video", "materiali",
+        "release", "identificativi", "promozione", "concludi",
+    ]
+    photos = body.split('<section id="foto"', 1)[1].split("</section>", 1)[0]
+    assert 'id="copertina"' in photos
     assert {name: depths.get(name) for name in panels} == dict.fromkeys(panels, 0)
 
 

@@ -161,5 +161,21 @@
   "Release codes": "Codici di pubblicazione",
   "Public links": "Link pubblici",
   "Use link": "Usa link",
-  "Artist profile": "Profilo artista"
+  "Artist profile": "Profilo artista",
+  "Save post": "Salva post",
+  "Copy post": "Copia post",
+  "Generate post": "Genera post",
+  "Regenerate": "Rigenera",
+  "Post text": "Testo del post",
+  "What should the post say? (optional)": "Spunto per il post (facoltativo)",
+  "Add a public link": "Aggiungi link pubblico",
+  "Post media": "Immagini e video",
+  "Download {label}": "Scarica {label}",
+  "Writing…": "Scrittura in corso…",
+  "Playlist name": "Nome playlist",
+  "Create playlist": "Crea playlist",
+  "Delete playlist {title}": "Elimina playlist {title}",
+  "Add tracks": "Aggiungi brani",
+  "Published link": "Link del brano",
+  "Private playlists": "Playlist private"
 }

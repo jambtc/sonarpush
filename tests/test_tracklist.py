@@ -210,6 +210,18 @@ def test_summary_line_keeps_the_filter_links(logged_client, db_session):
     assert "Lavorazioni in corso" not in page
 
 
+def test_published_header_leaves_missing_codes_to_tab_status(logged_client, db_session):
+    track = make_track(db_session, "Published")
+    link_release(db_session, track, state="published")
+    page = logged_client.get(f"/brani/{track.id}").text
+    header = page.split('class="track-phase"', 1)[1].split("</div>", 1)[0]
+    assert "Pubblicato" in header
+    assert "Verificare Canvas e identificativi" not in header
+    assert "#identificativi" not in header
+    tab = page.split('id="tab-identificativi"', 1)[1].split("</button>", 1)[0]
+    assert "tab-state-todo" in tab
+
+
 def test_default_view_open_excludes_closed_shows_published(logged_client, db_session):
     open_track = make_track(db_session, "Aperto")
     closed_track = make_track(db_session, "Concluso")

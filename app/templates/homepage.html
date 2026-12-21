@@ -72,7 +72,7 @@
         <summary aria-label="{{ translate_format('More actions for {title}', {'title': title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#more"></use></svg></summary>
         <div class="row-menu-panel">
           {% if row.track.closed_at %}<button type="button" class="text-action" data-reopen="{{ row.track.id }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">{{ translate('Reopen') }}</button><button type="button" class="text-action danger" data-delete-track="{{ row.track.id }}" data-track-title="{{ title }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">{{ translate('Delete') }}</button>{% else %}<a class="text-action" href="/brani/{{ row.track.id }}#concludi">{{ translate('Close the work') }}</a>{% endif %}
-          <span class="playlist-host"><button type="button" class="text-action" data-playlist-menu="{{ row.track.id }}" aria-haspopup="dialog" aria-label="{{ translate_format('Manage playlists for {title}', {'title': title}) }}">{{ translate('Add to playlist') }}</button></span>
+          <span class="playlist-host"><button type="button" class="text-action" data-playlist-title="{{ title }}" data-playlist-menu="{{ row.track.id }}" aria-haspopup="dialog" aria-label="{{ translate_format('Manage playlists for {title}', {'title': title}) }}">{{ translate('Add to playlist') }}</button></span>
         </div>
       </details>
     </li>

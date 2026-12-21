@@ -1,27 +1,30 @@
 {% extends "base.html" %}
 {% block title %}Raccolte · sonarpush{% endblock %}
 {% block body_class %}page-collections{% endblock %}
-{% block eyebrow %}Catalogo organizzato{% endblock %}
+{% block eyebrow %}{% endblock %}
 {% block page_title %}Raccolte{% endblock %}
-{% block page_subtitle %}Playlist private per ascoltare e organizzare i brani.{% endblock %}
-{% block page_actions %}<a class="button button-primary" href="/raccolte/nuova"><svg><use href="/static/icons.svg#plus"></use></svg>Nuova raccolta</a>{% endblock %}
+{% block page_actions %}<a class="button button-primary" href="/raccolte/nuova"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New playlist') }}</a>{% endblock %}
 
 {% macro queue(items, editable=false, collection_id=none, revision=0) %}
 <ol class="collection-queue" data-play-queue{% if editable %} data-collection-id="{{ collection_id }}" data-revision="{{ revision }}"{% endif %}>
 {% for item in items %}
 <li data-track-id="{{ item.id }}">
-  <span><b>{{ loop.index }}</b><span><strong>{{ item.title }}</strong><small>{{ item.artist or 'Artista da indicare' }}</small></span></span>
-  <span class="inline">
-    {% if item.audio_url %}<button type="button" class="button button-ghost" data-play-url="{{ item.audio_url }}" data-row-play data-play-artist="{{ item.artist or '' }}" data-play-title="{{ item.title }}">Ascolta</button>
-    {% else %}<small class="muted">Nessun audio</small>{% endif %}
+  {% if item.audio_url %}
+  <button type="button" class="row-play" data-row-play data-play-url="{{ item.audio_url }}" data-play-artist="{{ item.artist or '' }}" data-play-title="{{ item.title }}"
+    aria-label="{{ translate_format('Listen: {title}', {'title': item.title}) }}" data-label-play="{{ translate_format('Listen: {title}', {'title': item.title}) }}" data-label-pause="{{ translate_format('Pause: {title}', {'title': item.title}) }}">
+    <svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg>
+  </button>
+  {% else %}<span class="no-track-audio">Nessun audio</span>{% endif %}
+  <a class="queue-title" href="/brani/{{ item.id }}"><strong>{{ item.title }}</strong><small>{{ item.artist or 'Artista da indicare' }}</small></a>
+  <div class="queue-edit">
     {% if editable %}
-    <button type="button" class="button button-ghost" data-move="up" aria-label="Sposta {{ item.title }} su">↑</button>
-    <button type="button" class="button button-ghost" data-move="down" aria-label="Sposta {{ item.title }} giù">↓</button>
-    <button type="button" class="button button-ghost" data-remove-track aria-label="Togli {{ item.title }} dalla raccolta">Togli</button>
+    <button type="button" data-move="up" {% if loop.first %}disabled{% endif %} aria-label="Sposta {{ item.title }} su">↑</button>
+    <button type="button" data-move="down" {% if loop.last %}disabled{% endif %} aria-label="Sposta {{ item.title }} giù">↓</button>
+    <button type="button" data-remove-track title="Togli dalla raccolta" aria-label="Togli {{ item.title }} dalla raccolta">×</button>
     {% endif %}
-  </span>
+  </div>
 </li>
-{% else %}<li class="empty">Nessun brano. Aggiungilo dal comando ⋮ nell'elenco dei brani o nella sua scheda.</li>{% endfor %}
+{% else %}<li class="empty"><a href="/">{{ translate('Add tracks') }} →</a></li>{% endfor %}
 </ol>
 {% endmacro %}
 
@@ -29,16 +32,18 @@
 <div id="collections-workspace" class="collections-workspace">
   <div id="collections-message" role="status" aria-live="polite"></div>
 
-  <section><div class="section-heading"><div><p class="eyebrow">Ascolto privato</p><h2>Playlist</h2></div><span>{{ collections|length }}</span></div>
+  <section aria-label="{{ translate('Private playlists') }}">
     {% if collections %}
     <ul class="collection-list">
       {% for collection in collections %}
       <li class="collection-row">
         <div class="collection-row-head">
           {# Il triangolo apre la riga: chiusa dice cosa e', aperta dice cosa contiene. #}
-          <button type="button" class="collection-toggle" data-collection-toggle="{{ collection.id }}" aria-expanded="false" aria-controls="collection-{{ collection.id }}"><span class="collection-caret" aria-hidden="true">▶</span><strong>{{ collection.title }}</strong></button>
-          <span class="sub">{{ collection.tracks|length }} bran{{ 'o' if collection.tracks|length == 1 else 'i' }}</span>
-          <button type="button" class="button button-ghost" data-delete="{{ collection.id }}">Elimina</button>
+          <button type="button" class="collection-toggle" data-collection-toggle="{{ collection.id }}" aria-expanded="false" aria-controls="collection-{{ collection.id }}"><span class="collection-caret" aria-hidden="true">▶</span><strong>{{ collection.title }}</strong>
+          <span class="queue-count">{{ collection.tracks|length }} bran{{ 'o' if collection.tracks|length == 1 else 'i' }}</span></button>
+          <button type="button" class="queue-delete" data-delete="{{ collection.id }}" title="{{ translate('Delete') }}" aria-label="{{ translate_format('Delete playlist {title}', {'title': collection.title}) }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          </button>
         </div>
         <div class="collection-row-body" id="collection-{{ collection.id }}" hidden>
           {{ queue(collection.tracks, editable=true, collection_id=collection.id, revision=collection.revision) }}
@@ -46,10 +51,10 @@
       </li>
       {% endfor %}
     </ul>
-    {% else %}<div class="empty-stage"><h3>Nessuna playlist</h3><p>Creane una, poi aggiungi i brani dal comando ⋮ dove li vedi.</p><p><a class="button button-primary" href="/raccolte/nuova">Nuova raccolta</a></p></div>{% endif %}
+    {% else %}<div class="empty-stage"><h3>Nessuna playlist</h3></div>{% endif %}
   </section>
 
-  <aside class="collection-player" data-list-player aria-live="polite"><span><small>In ascolto</small><strong id="collection-now-playing" data-list-player-title>Seleziona un brano</strong></span>
+  <aside class="collection-player" hidden data-list-player aria-live="polite"><span><small>In ascolto</small><strong id="collection-now-playing" data-list-player-title></strong></span>
     <div class="queue-controls">
       <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled>⏮</button>
       <audio id="collection-audio" data-list-player-audio controls preload="metadata"></audio>

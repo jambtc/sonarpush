@@ -34,6 +34,8 @@
       const open = button.getAttribute('aria-expanded') === 'true';
       button.setAttribute('aria-expanded', String(!open));
       body.hidden = open;
+      if (!open) history.replaceState(null, '', '#' + body.id);
+      else if (location.hash === '#' + body.id) history.replaceState(null, '', location.pathname + location.search);
       button.querySelector('.collection-caret').textContent = open ? '▶' : '▼';
     });
   });

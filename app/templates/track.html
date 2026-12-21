@@ -17,7 +17,7 @@
 <button type="button" class="track-tools" popovertarget="track-actions" aria-label="Azioni brano e account"><span>{{ user.email }}</span> ▾</button>
 <div id="track-actions" popover>
   <div data-vue-island="command-palette"></div>
-  <span class="playlist-host"><button type="button" class="button button-ghost" data-playlist-menu="{{ track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ track.title }}"><svg><use href="/static/icons.svg#list"></use></svg>Aggiungi alla playlist</button></span>
+  <span class="playlist-host"><button type="button" class="button button-ghost" data-playlist-title="{{ track.title }}" data-playlist-menu="{{ track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ track.title }}"><svg><use href="/static/icons.svg#list"></use></svg>Aggiungi alla playlist</button></span>
   {{ super() }}
 </div>
 {% endblock %}
@@ -100,7 +100,9 @@
     {% if track.closed_at %}Concluso{% else %}
     {{ status_labels.get(track_row.releases[-1].state if track_row.releases else 'draft', 'In preparazione') }}
     {% if not track_row.releases and info.tab_status.crediti.code != 'ready' %}<a href="#diritti">Verifica i diritti →</a>
-    {% elif track_row.releases %}<a href="{{ track_row.next_href }}">{{ track_row.next_action }} →</a>{% endif %}
+    {% elif track_row.releases and not track_row.next_href.endswith('#identificativi') %}
+      <a href="{{ track_row.next_href }}">{{ track_row.next_action }} →</a>
+    {% endif %}
     {% endif %}
   </div>
 </section>
@@ -958,46 +960,49 @@
 <footer>{{ advance('promozione', 'Apri Promozione') }}</footer></aside>
 </section>
 
-<section id="promozione" class="panel dossier-panel" role="tabpanel"><article id="promotion-kit"><h2>Prepara il post</h2><p>{{ track.title }}</p>
+<section id="promozione" class="panel dossier-panel" role="tabpanel"><article id="promotion-kit"><h2>Prepara il post</h2>
 {% set kit = info.publish_material %}
 {% set content_jobs = info.jobs|selectattr('kind', 'equalto', 'copy')|list %}{% set content_job = content_jobs[0] if content_jobs else none %}{% set content_busy = content_job and content_job.state in ['queued','running','cancel_requested'] %}
 <div class="publish-block" data-publish-block>
-<label class="publish-brief">Cosa raccontare, facoltativo
+<label class="publish-brief">{{ translate('What should the post say? (optional)') }}
 <textarea rows="2" data-publish-brief maxlength="2000" placeholder="Tono, riferimenti, l'occasione da cui nasce il brano"{% if content_busy %} readonly{% endif %}>{{ kit.brief }}</textarea></label>
-<label class="publish-text">Testo da pubblicare
-<textarea rows="6" maxlength="10000" data-publish-text aria-label="Testo da pubblicare" placeholder="Racconta la storia del brano…">{{ kit.text if kit.has_text else '' }}</textarea></label>
-{% if not kit.has_text %}<p class="sub">Nessun testo ancora. Scrivilo qui o generane uno.</p>{% endif %}
-<div class="inline">
-<button type="button" data-publish-save>Salva testo e indicazioni</button>
-{% if kit.has_text %}<button type="button" data-publish-copy>Copia testo e link</button>{% endif %}
-<button type="button" class="ghost" data-generate-text{% if content_busy %} disabled{% endif %}>{% if kit.has_text %}Genera un altro testo{% else %}Genera testo{% endif %}</button>
-<span class="publish-copied" data-publish-feedback role="status" aria-live="polite"></span>
+<div class="publish-generate">
+  <button type="button" class="button button-ghost" data-generate-text{% if content_busy %} disabled{% endif %}>
+    <svg aria-hidden="true"><use href="/static/icons.svg#spark"></use></svg>
+    {{ translate('Writing…') if content_busy else translate('Regenerate') if kit.has_text else translate('Generate post') }}
+  </button>
 </div>
-{% if content_busy %}<p class="sub">Generazione in corso. Il comando torna disponibile quando finisce.</p>{% endif %}
 {% if content_busy %}
 <div class="stem-progress" role="progressbar" aria-label="Avanzamento della scrittura" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ content_job.progress if content_job.progress is not none else 0 }}"><span data-content-progress-bar style="--progress: {{ content_job.progress if content_job.progress is not none else 0 }}%"></span><strong data-content-progress>{{ content_job.progress if content_job.progress is not none else 0 }}%</strong></div>
 <p class="sub"><span data-content-phase>{{ content_job.phase }}</span></p>
 {% elif content_job and content_job.error %}<p class="sub"><span class="error">{{ content_job.error }}</span></p>{% endif %}
-{% if kit.link %}<p class="sub">Link incluso: <span class="mono">{{ kit.link }}</span></p>
-{% else %}<p class="sub">Nessun link: aggiungi lo smart link o il collegamento Spotify in <button type="button" class="btn-link" data-goto-tab="identificativi">Codici e link</button>.</p>{% endif %}
+<label class="publish-text">{{ translate('Post text') }}
+<textarea rows="9" maxlength="10000" data-publish-text placeholder="Racconta la storia del brano…">{{ kit.text if kit.has_text else '' }}</textarea></label>
+{% if kit.link %}<p class="publish-link"><span>{{ translate('Published link') }}</span><span class="mono">{{ kit.link }}</span></p>
+{% else %}<button type="button" class="btn-link" data-goto-tab="identificativi">{{ translate('Add a public link') }} →</button>{% endif %}
+<div class="publish-actions">
+  {% if kit.has_text %}<button type="button" class="button button-ghost" data-publish-copy>{{ translate('Copy post') }}</button>{% endif %}
+  <button type="button" class="button button-primary" data-publish-save>{{ translate('Save post') }}</button>
 </div>
-<footer>{{ advance('concludi', 'Vai a Concludi') }}</footer></article>
-<aside><h3>Materiale da caricare</h3><p>La pubblicazione sui canali è manuale.</p>
+<span class="publish-copied" data-publish-feedback role="status" aria-live="polite"></span>
+</div>
+<footer>{{ advance('concludi', 'Concludi') }}</footer></article>
+<aside><h3>{{ translate('Post media') }}</h3>
 {% if kit.media %}
 <ul class="publish-gallery">
 {% for item in kit.media %}
 <li class="publish-item">
 <img src="/api/catalog/media/{{ item.id }}/thumbnail" width="320" height="320" alt="{{ item.label }}: {{ item.filename }}" loading="lazy">
-<strong>{{ item.label }}</strong>
-<span class="sub">{% if item.width %}{{ item.width }}×{{ item.height }}{% endif %}{% if item.duration %} · {{ item.duration|round(1) }}s{% endif %}</span>
-<a href="/api/catalog/media/{{ item.id }}/download">Scarica</a>
+<div><strong>{{ item.label }}</strong>
+<small>{% if item.width %}{{ item.width }}×{{ item.height }}{% endif %}{% if item.duration %} · {{ item.duration|round(1) }} s{% endif %}</small></div>
+<a href="/api/catalog/media/{{ item.id }}/download" download title="{{ translate_format('Download {label}', {'label': item.label}) }}" aria-label="{{ translate_format('Download {label}', {'label': item.label}) }} · {{ item.filename }}">{{ download_audio_icon() }}</a>
 </li>
 {% endfor %}
 </ul>
 {% else %}
-<p class="empty">Nessun materiale in archivio. Caricalo in <button type="button" class="btn-link" data-goto-tab="foto">Immagini</button> o in <button type="button" class="btn-link" data-goto-tab="video">Video</button>.</p>
+<p class="empty">Nessun materiale in archivio.</p>
 {% endif %}
-<footer>{{ advance('video', 'Apri Video') }}</footer></aside>
+<footer>{{ advance('foto', 'Immagini') }}{{ advance('video', 'Video') }}</footer></aside>
 </section>
 <section id="concludi" class="panel dossier-panel" role="tabpanel"><article><h2>Riepilogo</h2>
 {% if track.closed_at %}
