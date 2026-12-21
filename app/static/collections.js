@@ -8,10 +8,6 @@
   if (!root) return;
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const message = document.querySelector('#collections-message');
-  const player = document.querySelector('#collection-audio');
-  const nowPlaying = document.querySelector('#collection-now-playing');
-  let activeButton = null;
-
   function show(text, error = false) {
     message.textContent = text;
     message.className = error ? 'error' : 'notice';
@@ -38,9 +34,20 @@
       const open = button.getAttribute('aria-expanded') === 'true';
       button.setAttribute('aria-expanded', String(!open));
       body.hidden = open;
+      if (!open) history.replaceState(null, '', '#' + body.id);
+      else if (location.hash === '#' + body.id) history.replaceState(null, '', location.pathname + location.search);
       button.querySelector('.collection-caret').textContent = open ? '▶' : '▼';
     });
   });
+
+  // An address like /raccolte#collection-3 opens that collection (SIP-0085).
+  const wanted = /^#collection-\d+$/.test(window.location.hash)
+    ? root.querySelector(`[data-collection-toggle="${window.location.hash.slice(12)}"]`)
+    : null;
+  if (wanted && wanted.getAttribute('aria-expanded') !== 'true') {
+    wanted.click();
+    wanted.scrollIntoView({ block: 'start' });
+  }
 
   // ── creare ───────────────────────────────────────────────────────────
   const form = root.querySelector('[data-collection-form]');
@@ -111,26 +118,4 @@
     try { await request(`/api/catalog/collections/${button.dataset.delete}`, 'DELETE'); window.location.reload(); }
     catch (error) { show(error.message, true); button.disabled = false; }
   }));
-
-  // ── ascoltare ────────────────────────────────────────────────────────
-  function play(button) {
-    if (!player || !button.dataset.playUrl) return;
-    activeButton = button;
-    player.src = button.dataset.playUrl;
-    nowPlaying.textContent = button.dataset.playTitle;
-    player.play().catch(error => show(error.message, true));
-  }
-  // La pagina di creazione non ha riproduttore: senza questa guardia lo
-  // script si ferma qui e i comandi sopra restano senza ascoltatore.
-  if (!player) return;
-  root.querySelectorAll('[data-play-url]').forEach(button => button.addEventListener('click', () => play(button)));
-  player.addEventListener('ended', () => {
-    const queue = activeButton?.closest('[data-play-queue]');
-    const buttons = queue ? [...queue.querySelectorAll('[data-play-url]')] : [];
-    if (!buttons.length) return;
-    // Finito l'ultimo riparte il primo: la raccolta gira finche' non la si
-    // ferma, ed e' la raccolta aperta, non tutte (SIP-0057).
-    const next = buttons[(buttons.indexOf(activeButton) + 1) % buttons.length];
-    if (next) play(next);
-  });
 })();

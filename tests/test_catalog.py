@@ -29,7 +29,7 @@ from app.models import (
     TrackCollection,
     TrackCollectionItem,
 )
-from app.services import cover_adapt, loudness
+from app.services import cover_adapt, loudness, store_links
 from app.services import distribution as d
 from app.services import generation as g
 from app.services import track_archive as archive
@@ -144,7 +144,8 @@ def test_draft_without_codes_and_dossier(logged_client, track, archive_env):
     page = logged_client.get(f"/brani/{track.id}")
     assert page.status_code == 200
     assert "Autore diverso" in page.text
-    assert "Master scaricabile" in page.text
+    assert "Carica l’originale" in page.text
+    assert 'class="studio-technical"' not in page.text
     detail = logged_client.get(f"/api/catalog/tracks/{track.id}").json()
     assert detail["identifiers"] == []
     assert detail["releases"] == []
@@ -152,6 +153,8 @@ def test_draft_without_codes_and_dossier(logged_client, track, archive_env):
     assert detail["tab_status"]["dati"] == {"code": "ready", "label": "Pronto"}
     assert 'class="dossier-mobile-nav"' in page.text
     assert "data-single-track-id=" in page.text
+    assert "Solo anagrafica" not in page.text
+    assert 'data-goto-tab="release-data"' in page.text
     assert "Prepara singolo" in page.text
     assert 'id="release-members"' in page.text
     assert "Brani, uno per riga" not in page.text
@@ -189,7 +192,7 @@ def test_brano_and_crediti_saves_do_not_clobber_each_other(
     """SIP-0026: partial saves per tab, absent fields must stay untouched."""
     brano = logged_client.put(
         f"/api/catalog/tracks/{track.id}/brano",
-        json={"artist": "Nuovo nome", "expected_revision": 0},
+        json={"artist": "Nuovo nome", "title": "Nuovo titolo", "expected_revision": 0},
         headers=headers(logged_client),
     )
     assert brano.status_code == 200
@@ -212,7 +215,7 @@ def test_brano_and_crediti_saves_do_not_clobber_each_other(
 
     stale = logged_client.put(
         f"/api/catalog/tracks/{track.id}/brano",
-        json={"artist": "Ignorato", "expected_revision": 0},
+        json={"artist": "Ignorato", "title": "Vecchio titolo", "expected_revision": 0},
         headers=headers(logged_client),
     )
     assert stale.status_code == 409
@@ -220,6 +223,8 @@ def test_brano_and_crediti_saves_do_not_clobber_each_other(
     crediti = logged_client.put(
         f"/api/catalog/tracks/{track.id}/crediti",
         json={
+            "composition_type": "cover",
+            "cover_original_artist": "Altra band",
             "credits": [{"name": "Nuovo autore", "role": "lyricist"}],
             "rights_confirmed": False,
             "expected_revision": 1,
@@ -231,6 +236,9 @@ def test_brano_and_crediti_saves_do_not_clobber_each_other(
 
     detail = logged_client.get(f"/api/catalog/tracks/{track.id}").json()
     catalog = detail["track"]["catalog"]
+    assert detail["track"]["title"] == "Nuovo titolo"
+    assert catalog["composition_type"] == "cover"
+    assert catalog["cover_original_artist"] == "Altra band"
     assert catalog["artist"] == "Nuovo nome"  # untouched: not part of CreditiIn
     assert catalog["rights_confirmed"] is False
     assert catalog["credits"] == [
@@ -254,6 +262,8 @@ def test_artist_profile_is_reusable_and_selected_by_track(
             "existing_on_stores": True,
             "links": {
                 "spotify": "https://open.spotify.com/artist/abc",
+                "youtube": "https://www.youtube.com/@artist",
+                "itunes": "https://itunes.apple.com/artist/123",
                 "apple_music": "https://music.apple.com/artist/abc",
             },
             "notes": "Profilo principale",
@@ -262,6 +272,9 @@ def test_artist_profile_is_reusable_and_selected_by_track(
     )
     assert created.status_code == 200
     profile_id = created.json()["id"]
+    profile = db_session.get(ArtistProfile, profile_id)
+    assert profile.links["youtube"] == "https://www.youtube.com/@artist"
+    assert profile.links["itunes"] == "https://itunes.apple.com/artist/123"
     duplicate = logged_client.post(
         "/api/catalog/artists",
         json={"name": "  artista canonico  ", "links": {}},
@@ -455,14 +468,7 @@ def test_playlist_rejects_duplicate_tracks_and_unrelated_cover(
     assert unrelated.status_code == 409
 
 
-def test_dossier_does_not_promise_volume_only_when_it_will_compress(
-    prepared, db_session, logged_client, user
-):
-    """ "Solo volume" e' vero solo se il guadagno sta sotto il tetto di true peak.
-
-    Con una sorgente che sfora, FFmpeg scarta il guadagno costante e comprime i
-    picchi: la scheda deve dirlo prima, non lasciarlo scoprire a versione fatta.
-    """
+def test_dossier_warns_for_high_true_peak(prepared, db_session, logged_client):
     from app.models import MasterLoudnessAnalysis
 
     _, master, _ = prepared
@@ -481,7 +487,11 @@ def test_dossier_does_not_promise_volume_only_when_it_will_compress(
             threshold_lufs=-25.0,
             target_offset_db=0.0,
             loudness_status="piu_basso",
-            peak_status="entro_soglia",
+            peak_status=(
+                "oltre_soglia"
+                if peak > profile["true_peak_ceiling_dbtp"]
+                else "entro_soglia"
+            ),
             measured={},
         )
 
@@ -491,43 +501,27 @@ def test_dossier_does_not_promise_volume_only_when_it_will_compress(
     db_session.commit()
     body = logged_client.get(f"/brani/{master.track_id}").text
     assert "solo volume, nessun cambio timbrico" not in body.lower()
-    assert "i picchi verranno compressi" in body
+    assert "True peak oltre soglia" in body
 
     # Sorgente con margine: lo stesso guadagno resta costante.
     db_session.delete(row)
     db_session.add(analysis(-15.13, -4.0))
     db_session.commit()
     body = logged_client.get(f"/brani/{master.track_id}").text
-    assert "solo volume, nessun cambio timbrico" in body.lower()
-    assert "i picchi verranno compressi" not in body
+    assert "True peak -4.00 dBTP" in body
+    assert "True peak oltre soglia" not in body
 
 
-def test_dossier_shows_the_audio_chain_and_blocks_what_is_not_reachable(
-    prepared, db_session, logged_client
-):
-    """Le prime tre sezioni dell'audio sono una sequenza, e la pagina lo dice.
-
-    Senza misura il passo della masterizzazione non e' "da fare": non e'
-    raggiungibile, e deve dichiarare il motivo invece di restare cliccabile
-    come le altre sette sezioni.
-    """
+def test_dossier_shows_analysis_step_without_repeating_the_chain(prepared, logged_client):
     _, master, _ = prepared
     body = logged_client.get(f"/brani/{master.track_id}").text
-    assert 'class="audio-chain"' in body
-    # Un file caricato dall'autore e' attivo subito: il primo passo e' chiuso.
-    assert "v1 attiva" in body
-    assert "Prima deve essere pronta l&#39;analisi." in body
-    assert "chain-blocked" in body
-    # I materiali derivati sono dichiarati fuori dalla catena.
-    assert "non servono sempre" in body
+    assert 'class="audio-chain"' not in body
+    assert "2 · Analisi" in body
+    assert "Originale · v1" in body
+    assert "Analisi non ancora disponibile" in body
 
 
-def test_the_chain_shows_the_way_back_to_the_editor(prepared, db_session, logged_client):
-    """Quando normalizzare comprimerebbe i picchi la catena torna indietro.
-
-    Il giro va mostrato come un giro: scarica, rielabora fuori, ricarica.
-    Lasciare solo il bottone di normalizzazione lo faceva sembrare l'unica via.
-    """
+def test_dossier_shows_peak_marks_with_measurement(prepared, db_session, logged_client):
     from app.models import MasterLoudnessAnalysis
 
     _, master, _ = prepared
@@ -551,15 +545,12 @@ def test_the_chain_shows_the_way_back_to_the_editor(prepared, db_session, logged
     )
     db_session.commit()
     body = logged_client.get(f"/brani/{master.track_id}").text
-    assert "chain-loop" in body
-    assert f'href="/api/catalog/media/{master.id}/download"' in body
-    assert "rielaboralo nel tuo editor" in body
-    assert "carica una versione nuova" in body
-    # Il passo dichiara il numero prima del clic, non dopo.
-    assert "oltre il tetto" in body
+    assert "True peak 0.28 dBTP" in body
+    assert f'data-peak-panel="{master.id}"' in body
+    assert "chain-loop" not in body
 
 
-def test_dossier_preselects_the_source_version_as_spectral_reference(
+def test_dossier_compares_original_and_master_automatically(
     prepared, db_session, logged_client, user, wav_bytes
 ):
     """Il confronto utile e' con la sorgente, quindi parte gia' scelta.
@@ -583,11 +574,15 @@ def test_dossier_preselects_the_source_version_as_spectral_reference(
     assert page.status_code == 200
     body = page.text
     assert f'data-spectrum="{derived.id}"' in body
-    assert "data-spectrum-compare" in body
-    assert f'<option value="{master.id}" selected>' in body
-    # La versione non si propone come riferimento di se stessa.
-    panel = body.split(f'data-spectrum="{derived.id}"', 1)[1].split("</section>", 1)[0]
-    assert f'value="{derived.id}"' not in panel
+    assert f'data-technical-version="{derived.id}" hidden' not in body
+    assert f'data-technical-version="{master.id}" hidden' in body
+    assert f'aria-controls="technical-{derived.id}" checked' in body
+    assert "data-spectrum-compare" not in body
+    for current, peer in ((master, derived), (derived, master)):
+        assert (
+            f'data-spectrum="{current.id}" data-spectrum-reference="{peer.id}"' in body
+        )
+    assert body.count('class="studio-format"') == 2
 
 
 def test_capacity_used_is_json_safe_int_not_decimal(prepared, db_session, logged_client):
@@ -673,6 +668,14 @@ def test_capacity_limit(prepared, db_session, user, wav_bytes, monkeypatch):
             "another.wav",
         )
     assert archive.available(master)
+
+
+def test_apple_credits_use_rights_labels(prepared, db_session):
+    release, _, _ = prepared
+    release.data = {**release.data, "stores": ["Apple Music"]}
+    missing = d.snapshot(db_session, release)["missing_delivery"]
+    assert any("«Interprete» in Diritti" in item for item in missing)
+    assert any("«Produttore» in Diritti" in item for item in missing)
 
 
 def test_readiness_delivery_canvas_separate(prepared, db_session):
@@ -834,10 +837,8 @@ def test_private_master_preview_supports_seek_ranges(
     assert client.get(url).status_code == 401
 
 
-def test_video_preview_supports_seek_ranges(
-    logged_client, db_session, user, track, archive_env
-):
-    """`<video>` needs Range to seek/render a frame, unlike `/download` (attachment)."""
+@pytest.fixture
+def canvas_media(db_session, user, track, archive_env):
     path = archive_env / "canvas.mp4"
     subprocess.run(
         [
@@ -862,6 +863,25 @@ def test_video_preview_supports_seek_ranges(
         db_session, track.id, user.id, "canvas", io.BytesIO(path.read_bytes()), "c.mp4"
     )
     db_session.commit()
+    return canvas_media
+
+
+def test_skip_excludes_existing_canvas_from_delivery(
+    prepared, db_session, track, canvas_media
+):
+    release, _, _ = prepared
+    assert any(f["role"] == "canvas" for f in d.snapshot(db_session, release)["files"])
+    track.catalog = {**track.catalog, "canvas_skip_reason": "Senza Canvas"}
+    db_session.flush()
+    snapshot = d.snapshot(db_session, release)
+    assert snapshot["materials_ready"]
+    assert all(f["role"] != "canvas" for f in snapshot["files"])
+    assert archive.available(canvas_media)
+
+
+def test_video_preview_supports_seek_ranges(logged_client, canvas_media, archive_env):
+    """`<video>` needs Range to seek/render a frame, unlike `/download` (attachment)."""
+    path = archive_env / "canvas.mp4"
     url = f"/api/catalog/media/{canvas_media.id}/preview"
     full = logged_client.get(url)
     assert full.status_code == 200
@@ -1011,6 +1031,7 @@ def test_master_analysis_and_selection_mutations_require_csrf_and_confirmation(
     track = db_session.get(Track, original.track_id)
     assert track.selected_master_media_id == original.id
     assert newer.id != track.selected_master_media_id
+    assert original.technical["confirmed_master_id"] == original.id
 
 
 def test_lossless_indicator_and_remaster_container_endpoint(
@@ -1078,6 +1099,16 @@ def test_manual_delivery_and_published_are_distinct(
     d.approve(db_session, package, package.digest, user.id)
     db_session.commit()
     assert release.state == "ready"
+    future = logged_client.post(
+        f"/api/catalog/packages/{package.id}/submit",
+        headers=h,
+        json={
+            "reference": "Receipt",
+            "submitted_at": (g.now() + timedelta(days=1)).isoformat(),
+        },
+    )
+    assert future.status_code == 422
+    assert future.json()["detail"][0]["type"] == "future_delivery"
     data = {
         "reference": "Ricevuta reale inserita dall'autore",
         "submitted_at": (g.now() - timedelta(minutes=1)).isoformat(),
@@ -1159,15 +1190,15 @@ def test_dossier_validates_only_the_active_release(logged_client, prepared, db_s
     )["id"]
 
     page = logged_client.get(f"/brani/{master.track_id}").text
-    phase = page.split('<span class="phase-label">Fase 2</span>', 1)[1].split(
-        '<span class="phase-label">Fase 3</span>', 1
+    phase = page.split('id="release-package"', 1)[1].split(
+        'id="release-review"', 1
     )[0]
     assert "Singolo" in phase
     assert "Altro brano incompleto:" not in phase
 
     album_page = logged_client.get(f"/brani/{master.track_id}?release_id={album_id}").text
-    album_phase = album_page.split('<span class="phase-label">Fase 2</span>', 1)[1].split(
-        '<span class="phase-label">Fase 3</span>', 1
+    album_phase = album_page.split('id="release-package"', 1)[1].split(
+        'id="release-review"', 1
     )[0]
     assert "Album incompleto" in album_phase
     assert "Altro brano incompleto:" in album_phase
@@ -1185,6 +1216,8 @@ def test_approved_package_marks_delivery_ready(logged_client, prepared, db_sessi
     db_session.commit()
 
     after = logged_client.get(f"/brani/{master.track_id}").text
+    assert f'aria-label="Scarica ZIP del pacchetto #{package.id}"' in after
+    assert f'data-package="{package.id}"' in after
     assert "Consegna: pronta · Dati e file: completi" in after
     assert 'tab-state-ready">Pronto' in after
 
@@ -1441,7 +1474,10 @@ def test_dossier_shows_cover_characteristics_and_delivery_eligibility(
     page = logged_client.get(f"/brani/{cover.track_id}")
     assert "500×500 px" in page.text
     assert "Non idonea per la consegna" in page.text
-    assert "almeno 1000 px" in page.text
+    assert "Conferma copertina" in page.text
+    assert "Scegli tu il ritaglio" not in page.text
+    assert "Scarica / verifica al 100%" not in page.text
+    assert "Usa questa copertina" not in page.text
 
 
 def test_dossier_shows_and_saves_spotify_link(
@@ -1462,8 +1498,15 @@ def test_dossier_shows_and_saves_spotify_link(
     assert 'name="spotify_url"' in page.text
     brano_form = page.text.split('id="brano-form"', 1)[1].split("</form>", 1)[0]
     assert 'name="spotify_url"' not in brano_form
-    assert "Data della pubblicazione precedente" in brano_form
-    assert "Data effettiva e link della nuova pubblicazione" in brano_form
+    rights = page.text.split('id="crediti-form"', 1)[1].split("</form>", 1)[0]
+    release = page.text.split('id="release-form"', 1)[1].split("</form>", 1)[0]
+    for field in ("explicit", "previously_released", "original_release_date"):
+        assert f'name="{field}"' not in brano_form
+        assert f'name="{field}"' in release
+    assert 'name="composition_type"' not in brano_form
+    assert 'name="composition_type"' in rights
+    assert "Data della pubblicazione precedente" in release
+    assert "Data effettiva e link della nuova pubblicazione" in release
 
     result = logged_client.patch(
         f"/api/tracks/{track.id}",
@@ -1885,7 +1928,10 @@ def test_master_waveform_panel_carries_the_peak_marks(
     # la pagina lo dice come diagnosi (misurato: 57 istanti su 4:53).
     assert "non un punto da correggere" in body
     assert "{first}" in body and "{last}" in body
-    assert "picco di campione" in body
+    assert "picco di campione" not in body
+    assert "Misura il segnale" not in body
+    assert "data-spectrum-compare" not in body
+    assert "data-spectrum-reference" not in body
 
 
 def test_audio_workbench_receives_the_track_title(prepared, track, logged_client):
@@ -1901,9 +1947,7 @@ def test_audio_workbench_receives_the_track_title(prepared, track, logged_client
 def test_band_and_waveform_panels_load_when_visible_not_on_toggle():
     """Aperti sempre, ma decodificano audio: si caricano quando si vedono.
 
-    Il profilo di banda compare per ogni versione della cronologia: caricarli
-    tutti all'apertura della scheda vorrebbe dire una decodifica per versione a
-    ogni visita, anche per quelle chiuse sotto "Altre versioni".
+    Il cambio fra originale e master carica i grafici della versione visibile.
     """
     script = Path("app/static/catalog.js").read_text()
     panels = script.split("const whenVisible", 1)[1]
@@ -1911,3 +1955,105 @@ def test_band_and_waveform_panels_load_when_visible_not_on_toggle():
     assert "whenVisible(panel," in panels.split("data-peak-panel", 1)[0]
     assert "whenVisible(panel," in panels.split("data-peak-panel", 1)[1]
     assert "addEventListener('toggle'" not in panels
+
+
+def test_release_declarations_follow_only_the_selected_track(
+    logged_client, track, db_session, archive_env
+):
+    other = Track(title="Altro brano")
+    db_session.add(other)
+    db_session.commit()
+    payload = {
+        "title": "Due brani",
+        "kind": "album",
+        "tracks": [{"track_id": other.id, "position": 1}],
+        "declarations": {
+            "track_id": track.id,
+            "expected_revision": 0,
+            "explicit": True,
+            "previously_released": True,
+            "original_release_date": "2021-10-10",
+        },
+    }
+    url = "/api/catalog/releases"
+    auth = headers(logged_client)
+    assert logged_client.post(url, json=payload, headers=auth).status_code == 422
+    payload["tracks"].append({"track_id": track.id, "position": 2})
+    result = logged_client.post(url, json=payload, headers=auth)
+    assert result.status_code == 200
+    db_session.refresh(track)
+    db_session.refresh(other)
+    assert track.catalog["explicit"] is True
+    assert track.catalog["original_release_date"] == "2021-10-10"
+    assert track.catalog["artist"] == "Interprete"
+    assert track.catalog_revision == 1
+    assert other.catalog_revision == 0
+    payload["title"] = "Titolo obsoleto"
+    edit = f"{url}/{result.json()['id']}"
+    assert logged_client.put(edit, json=payload, headers=auth).status_code == 409
+    assert logged_client.get(edit).json()["release"]["title"] == "Due brani"
+
+
+def test_publication_lookup_only_suggests_safe_links(logged_client, track, monkeypatch):
+    token = "test-token"
+    monkeypatch.setattr(get_settings(), "sp_musicfetch_token", token)
+    code = "ITB252400001"
+    spotify = "https://open.spotify.com/track/" + "a" * 22
+
+    def fake_get(client, url, **kwargs):
+        assert url == "https://api.musicfetch.io/isrc"
+        assert kwargs["params"]["isrc"] == code
+        assert kwargs["headers"]["x-token"] == token
+        return {
+            "result": {
+                "isrc": code,
+                "services": {
+                    "spotify": {"link": spotify},
+                    "youtube": {"link": "https://youtube.com.bad.test/watch?v=test"},
+                    "appleMusic": {"link": "https://music.apple.com/it/song/123"},
+                    "deezer": {"link": "https://www.deezer.com/track/1"},
+                },
+            }
+        }
+
+    monkeypatch.setattr(store_links, "_get", fake_get)
+    url = f"/api/catalog/tracks/{track.id}/store-links"
+    h = headers(logged_client)
+    missing = logged_client.post(url, json={"isrc": code})
+    assert missing.status_code == 400
+    assert "CSRF" in missing.json()["detail"]
+    assert logged_client.post(url, json={"isrc": "!" * 12}, headers=h).status_code == 400
+    reply = logged_client.post(url, json={"isrc": "it-b25-24-00001"}, headers=h)
+    assert reply.status_code == 200
+    assert token not in reply.text
+    assert reply.json()["links"]["spotify_track"] == spotify
+    assert "youtube_video" not in reply.json()["links"]
+    page = logged_client.get(f"/brani/{track.id}").text
+    assert page.count('name="spotify_url"') == 1
+    assert "Per risultare pronto servono" not in page
+    assert "Cerca link" in page
+    assert spotify not in page
+
+
+def test_deezer_apple_lookup_checks_release_and_flags_artist(monkeypatch):
+    def fake_get(client, url, **kwargs):
+        if "/track/isrc:" in url:
+            return {
+                "id": 8, "isrc": "ITB252400001", "title": "Title",
+                "track_position": 1, "disk_number": 1,
+                "artist": {"name": "Artist"}, "album": {"id": 7},
+            }
+        if "/album/" in url:
+            return {"upc": "123456789012"}
+        assert kwargs["params"]["upc"] == "123456789012"
+        return {"results": [{
+            "kind": "song", "artistName": "Another spelling", "trackName": "Title",
+            "trackNumber": 1, "discNumber": 1,
+            "trackViewUrl": "https://music.apple.com/it/album/title/1?i=2",
+        }]}
+
+    monkeypatch.setattr(store_links, "_get", fake_get)
+    result = store_links.lookup("ITB252400001", "")
+    assert result["apple_artist"] == "Another spelling"
+    assert set(result["links"]) == {"deezer", "apple_music", "itunes"}
+    assert store_links.lookup("ITB252400002", "")["links"] == {}

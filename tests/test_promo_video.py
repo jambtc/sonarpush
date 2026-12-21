@@ -169,12 +169,14 @@ def test_promo_video_endpoint_and_dossier_controls(
             "duration": 6,
             "gradient": "sunset",
             "cta_text": "ASCOLTA ORA",
+            "overlay_title": "Titolo breve",
             "background_blur": 12,
         },
     )
     assert response.status_code == 200
     assert response.json()["kind"] == "promo_video"
     job = db_session.get(GenerationJob, response.json()["id"])
+    assert job.payload["title"] == "Titolo breve"
     assert job.payload["background_blur"] == 12
     assert (
         logged_client.post(
@@ -185,13 +187,14 @@ def test_promo_video_endpoint_and_dossier_controls(
         == 422
     )
     refreshed = logged_client.get(f"/brani/{track.id}").text
+    assert 'name="promo_title" maxlength="100" value="Titolo breve"' in refreshed
     assert 'name="promo_cta_text" value="ASCOLTA ORA"' in refreshed
     assert (
         'name="promo_background_blur" min="0" max="60" step="1" value="12"' in refreshed
     )
 
 
-def test_latest_promo_is_featured_and_older_results_are_thumbnails(
+def test_each_promo_has_its_own_player_download_and_delete(
     logged_client, db_session, user, archive_env
 ):
     _, image_bytes = _materials(archive_env)
@@ -233,8 +236,14 @@ def test_latest_promo_is_featured_and_older_results_are_thumbnails(
     db_session.commit()
 
     page = logged_client.get(f"/brani/{track.id}").text
-    assert f'data-delete-media="{second.id}" data-promo-delete' in page
-    assert f'data-promo-select="{first.id}"' in page
+    cards = page.split('<article class="video-result"')[1:]
+    assert len(cards) == 2
+    for card, media in zip(cards, (second, first), strict=True):
+        content = card.split("</article>", 1)[0]
+        assert f'src="/api/catalog/media/{media.id}/preview"' in content
+        assert f'href="/api/catalog/media/{media.id}/download"' in content
+        assert 'class="video-download"' in content
+        assert f'data-delete-media="{media.id}"' in content
 
 
 def test_worker_renders_vertical_promo_video(db_engine, archive_env):

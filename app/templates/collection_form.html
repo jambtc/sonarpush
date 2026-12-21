@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Nuova raccolta · sonarpush{% endblock %}
+{% block title %}{{ translate('New playlist') }} · sonarpush{% endblock %}
 {% block body_class %}page-collections{% endblock %}
-{% block eyebrow %}Catalogo organizzato{% endblock %}
-{% block page_title %}Nuova raccolta{% endblock %}
-{% block page_subtitle %}Nasce vuota: i brani si aggiungono da dove li vedi.{% endblock %}
+{% block eyebrow %}{% endblock %}
+{% block page_title %}{{ translate('New playlist') }}{% endblock %}
+{% block page_subtitle %}{% endblock %}
 {% block page_actions %}<a class="button button-ghost" href="/raccolte">Torna all'elenco</a>{% endblock %}
 
 {% block content %}
@@ -11,8 +11,8 @@
   <div id="collections-message" role="status" aria-live="polite"></div>
   <section class="panel">
     <form class="collection-form" data-collection-form data-mode="create">
-      <label>Nome della raccolta<input name="title" required maxlength="255" autocomplete="off" autofocus></label>
-      <div class="inline"><button class="button button-primary">Crea raccolta</button><a class="button button-ghost" href="/raccolte">Annulla</a></div>
+      <label>{{ translate('Playlist name') }}<input name="title" required maxlength="255" autocomplete="off" autofocus></label>
+      <div class="inline"><button class="button button-primary">{{ translate('Create playlist') }}</button></div>
     </form>
   </section>
 </div>

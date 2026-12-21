@@ -124,6 +124,7 @@ def test_a_track_without_audio_says_so(logged_client, db_session, collection):
 def test_playlist_command_has_an_explicit_label(logged_client, db_session):
     _track(db_session)
     page = logged_client.get("/").text
+    assert 'data-playlist-title="Un brano"' in page
     assert "Aggiungi alla playlist" in page
     assert 'aria-haspopup="dialog"' in page
 
@@ -133,7 +134,7 @@ def test_the_menu_no_longer_creates_a_playlist():
 
     script = Path("app/static/playlist-menu.js").read_text()
     assert "Nuova playlist" not in script
-    assert "playlist-modal-backdrop" in script
+    assert "dialog.showModal()" in script
     assert "Rimuovi" in script
     assert "innerHTML" not in script
 
@@ -154,8 +155,8 @@ def test_the_creation_page_does_not_break_without_a_player(logged_client):
 
     page = logged_client.get("/raccolte/nuova").text
     assert 'id="collection-audio"' not in page
-    script = Path("app/static/collections.js").read_text()
-    assert "if (!player) return;" in script
+    script = Path("frontend/track-rows.js").read_text()
+    assert "if (!audio) return null" in script
 
 
 def test_the_creation_form_has_no_other_fields(logged_client):

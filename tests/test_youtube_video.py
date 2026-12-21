@@ -112,6 +112,8 @@ def test_http_inputs_provenance_dedupe_and_panel(
     assert 'name="overlay_title" maxlength="255" value=""' in panel
     assert f'data-image-url="/api/catalog/media/{photo.id}/thumbnail"' in panel
     assert "data-youtube-play" in panel
+    assert "data-youtube-seek" in panel and "data-youtube-mute" in panel
+    assert "0:00 / 0:15" in panel
     assert f'data-generation-job="{job.id}"' in panel
     assert "data-job-progress-bar" in panel and "data-job-timer" in panel
     track.selected_master_media_id = None
@@ -237,7 +239,10 @@ def test_worker_renders_full_track_over_two_minutes(
     with pytest.raises(archive.ArchiveError, match="120 secondi"):
         archive.inspect(archive.media_path(output), "video")
     page = logged_client.get(f"/brani/{track.id}").text
-    assert "Scarica MP4 YouTube" in page
+    assert 'class="video-results landscape"' in page
+    assert 'aria-label="Scarica MP4 YouTube' in page
+    link = f'class="video-download" href="/api/catalog/media/{output.id}/download"'
+    assert link in page
     response = logged_client.get(f"/api/catalog/media/{output.id}/download")
     assert response.status_code == 200
     assert "youtube" in response.headers["content-disposition"]

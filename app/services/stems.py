@@ -290,6 +290,14 @@ def execute(factory, job_id: int, token: str, guard, directory: Path) -> None:
         raise StemsError("Demucs non ha prodotto tutti gli stem attesi.")
     guard.check()
 
+    settings = get_settings()
+    profile = None
+    if settings.sp_music_analysis_enabled and settings.sp_music_analysis_deep_enabled:
+        from app.services import music_analysis
+
+        profile = music_analysis.stem_profile(outputs, duration)
+        guard.check()
+
     output_media_objs: list[TrackMedia] = []
     output_media_ids: dict[str, int] = {}
     with factory() as session:
@@ -325,6 +333,7 @@ def execute(factory, job_id: int, token: str, guard, directory: Path) -> None:
             job.payload = {
                 **job.payload,
                 "output_media_ids": output_media_ids,
+                "instrumentation": profile,
                 "progress_percent": 100,
             }
             job.state, job.phase = "succeeded", "Stem pronti"

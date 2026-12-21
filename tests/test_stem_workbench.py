@@ -337,6 +337,9 @@ def test_completed_runs_are_grouped_and_selected(
     assert "Accurata" in runs[0]["label"]
     assert "master v1" in runs[0]["label"]
     page = logged_client.get(f"/brani/{track.id}?stem_run={first.id}").text
+    panel = page.split('id="audio-stem"', 1)[1].split('id="audio-midi"', 1)[0]
+    assert panel.index("data-stem-bench") < panel.index("data-stem-backing")
+    assert "Audio sorgente meno lo strumento scelto" not in panel
     assert f'data-stem-id="{vocals1.id}"' in page
     assert f'data-stem-id="{vocals2.id}"' not in page
 

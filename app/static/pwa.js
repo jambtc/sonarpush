@@ -80,29 +80,39 @@
   // ── invito all'installazione ────────────────────────────────────────
   const installed = window.matchMedia('(display-mode: standalone)').matches
     || window.navigator.standalone === true;
-  const apple = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!installItem || installed) return;
+  const apple = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const help = document.querySelector('#pwa-install-help');
   let prompt = null;
+
+  if (apple && help) {
+    installItem.hidden = false;
+    installItem.setAttribute('aria-haspopup', 'dialog');
+    installItem.setAttribute('aria-controls', help.id);
+  }
 
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     prompt = event;
-    if (installItem && !installed) installItem.hidden = false;
+    installItem.hidden = false;
+    installItem.removeAttribute('aria-haspopup');
+    installItem.removeAttribute('aria-controls');
   });
 
-  // Safari non espone quell'evento: non c'e' niente da intercettare, e dire
-  // come si fa e' l'unica cosa possibile.
-  if (installItem && apple && !installed) installItem.hidden = false;
+  window.addEventListener('appinstalled', () => {
+    prompt = null;
+    installItem.hidden = true;
+  });
 
-  installItem?.addEventListener('click', async () => {
+  installItem.addEventListener('click', async () => {
     if (prompt) {
-      prompt.prompt();
-      const { outcome } = await prompt.userChoice;
+      const offer = prompt;
       prompt = null;
-      // Il browser non ripropone l'evento: insistere sarebbe sbagliato.
-      if (outcome !== 'accepted') installItem.hidden = true;
-      return;
+      installItem.hidden = true;
+      await offer.prompt();
+    } else if (apple && help) {
+      help.showModal();
     }
-    const how = document.querySelector('#pwa-install-help');
-    if (how) how.hidden = !how.hidden;
   });
 })();

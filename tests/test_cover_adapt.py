@@ -338,3 +338,50 @@ def test_use_conforming_photo_as_cover_selects_single_image(
     cover = db_session.get(TrackMedia, track.selected_cover_media_id)
     assert cover.role == "cover"
     assert cover.source_media_id == photo.id
+    html = logged_client.get(f"/brani/{track.id}").text
+    assert 'data-cover-done' in html
+    assert "Modifica copertina" in html
+    assert f'/media/{cover.id}/download' in html
+    assert 'data-goto-tab="video"' in html
+
+
+def test_confirm_from_photo_selects_only_after_success(db_session, archive_env):
+    from app.services.generation_runner import execute
+
+    factory = sessionmaker(bind=db_session.connection(), expire_on_commit=False)
+    with factory() as session:
+        account = User(email="confirm-cover@example.test", password_hash="unused")
+        track = Track(title="Conferma da foto", catalog={})
+        session.add_all([account, track])
+        session.flush()
+        photo = archive.store(
+            session, track.id, account.id, "photo",
+            io.BytesIO(_image_bytes(archive_env / "portrait.jpg", "800x1200")),
+            "portrait.jpg",
+        )
+        recipe = {"focal_x": 0.75, "zoom": 2.0}
+        job = cover_adapt.enqueue(session, photo, account.id, recipe, confirm=True)
+        other = cover_adapt.enqueue(session, photo, account.id, recipe, confirm=True)
+        assert other.id == job.id
+        assert track.selected_cover_media_id is None
+        with pytest.raises(cover_adapt.CoverAdaptError, match="Attendi"):
+            cover_adapt.enqueue(session, photo, account.id, confirm=True)
+        session.commit()
+    execute(factory, job.id)
+    with factory() as session:
+        result = session.get(GenerationJob, job.id)
+        assert result.state == "succeeded", result.error
+        output = session.get(TrackMedia, result.output_media_id)
+        assert output.role == "cover" and output.source_media_id == photo.id
+        assert output.technical["width"] == output.technical["height"] == 3000
+        assert output.technical["cover_recipe"]["focal_x"] == 0.75
+        saved = session.get(Track, track.id)
+        assert saved.selected_cover_media_id == output.id
+        assert archive.available(session.get(TrackMedia, photo.id))
+        saved.selected_cover_media_id = None
+        session.flush()
+        cached = cover_adapt.enqueue(
+            session, session.get(TrackMedia, photo.id), account.id, recipe, confirm=True
+        )
+        assert cached.id == job.id
+        assert saved.selected_cover_media_id == output.id

@@ -26,28 +26,28 @@
   }
   function close() {
     if (!modal) return;
+    modal.close();
     modal.remove();
     modal = null;
     document.body.classList.remove('modal-open');
-    opener?.focus();
+    const owner = opener?.closest('[popover]');
+    if (owner && !owner.matches(':popover-open')) document.querySelector('[popovertarget="track-actions"]')?.focus();
+    else opener?.focus();
     opener = null;
   }
   function openFor(button) {
     close();
     opener = button;
     const trackId = Number(button.dataset.playlistMenu);
-    const title = button.closest('[data-track-row]')?.querySelector('h2')?.textContent?.trim() || 'Questo brano';
-    modal = node('div', 'playlist-modal-backdrop');
-    const dialog = node('section', 'playlist-modal');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
+    const title = button.dataset.playlistTitle;
+    const dialog = node('dialog', 'playlist-modal');
+    modal = dialog;
     dialog.setAttribute('aria-labelledby', 'playlist-modal-title');
     const header = node('header');
     const heading = node('div');
-    heading.append(node('p', 'eyebrow', title));
     const h2 = node('h2', '', 'Aggiungi alla playlist');
     h2.id = 'playlist-modal-title';
-    heading.append(h2);
+    heading.append(h2, node('p', 'playlist-track-name', title));
     const closeButton = node('button', 'playlist-modal-close', '×');
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', 'Chiudi');
@@ -62,7 +62,9 @@
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     dialog.append(header, filter, list, status);
-    modal.append(dialog);
+    filter.hidden = playlists.length < 2;
+    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    const pending = new Set();
 
     const render = query => {
       list.replaceChildren();
@@ -78,7 +80,11 @@
         copy.append(node('strong', '', playlist.title), node('small', '', `${playlist.track_ids.length} bran${playlist.track_ids.length === 1 ? 'o' : 'i'}`));
         const action = node('button', has ? 'button button-ghost is-added' : 'button button-primary', has ? 'Rimuovi' : 'Aggiungi');
         action.type = 'button';
+        action.disabled = pending.has(playlist.id);
+        action.dataset.playlistId = playlist.id;
+        action.setAttribute('aria-label', action.textContent + ' · ' + playlist.title);
         action.onclick = async () => {
+          pending.add(playlist.id);
           action.disabled = true;
           try {
             if (has) {
@@ -90,8 +96,16 @@
               playlist.track_ids.push(trackId);
               status.textContent = `Aggiunto a «${playlist.title}».`;
             }
-            render(filter.value);
-          } catch (error) { status.textContent = error.message; action.disabled = false; }
+          } catch (error) {
+            status.textContent = error.message;
+          } finally {
+            pending.delete(playlist.id);
+            if (dialog.isConnected) {
+              const restore = document.activeElement === document.body || document.activeElement === action;
+              render(filter.value);
+              if (restore) list.querySelector(`[data-playlist-id="${playlist.id}"]`)?.focus({ preventScroll: true });
+            }
+          }
         };
         row.append(copy, action);
         list.append(row);
@@ -99,12 +113,16 @@
     };
     closeButton.onclick = close;
     filter.addEventListener('input', () => render(filter.value));
-    modal.addEventListener('click', event => { if (event.target === modal) close(); });
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
+    });
     document.body.append(modal);
     document.body.classList.add('modal-open');
     render('');
-    filter.focus();
+    dialog.showModal();
+    if (!filter.hidden) filter.focus();
   }
   document.querySelectorAll('[data-playlist-menu]').forEach(button => button.addEventListener('click', () => openFor(button)));
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
 })();

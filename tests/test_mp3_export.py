@@ -479,7 +479,7 @@ def test_the_promo_video_reloads_after_queueing():
 
     script = Path("app/static/catalog.js").read_text()
     # Dal punto in cui accoda fino alla fine del gestore.
-    block = script.split("/promo-video`", 1)[1].split("const promoFeatured", 1)[0]
+    block = script.split("/promo-video`", 1)[1].split("const generatedPlayers", 1)[0]
     assert "location.reload()" in block
     assert "location.assign(" not in block
 
@@ -616,7 +616,11 @@ def test_keyboard_route_and_selected_source(
         < page.index('data-section="audio-keyboards"')
         < page.index('data-section="audio-style"')
     )
-    assert "Avanzamento WAV per tastiere" in page and "data-keyboard-generate" in page
+    panel = page.split('id="audio-keyboards"', 1)[1].split("</section>", 1)[0]
+    assert "Avanzamento WAV per tastiere" in panel and "data-keyboard-generate" in panel
+    assert 'class="keyboard-format">PCM · 44,1 kHz · 16 bit · stereo</span>' in panel
+    assert "Copia WAV del master attivo" not in panel and "Senza tag" not in panel
+    assert 'aria-label="Generazione in corso"' in panel and "<svg" in panel
     newer = archive.store(
         db_session, track.id, user.id, "master", io.BytesIO(wav_bytes), "new.wav"
     )

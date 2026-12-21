@@ -92,6 +92,11 @@ def homepage(
             "summary": tl.summary(session),
             # Le playlist servono al comando che aggiunge un brano (SIP-0052).
             "collections": track_collections.list_all(session),
+            # Same master and preview route as the collections player (SIP-0084).
+            "listen": {
+                row.track.id: track_collections.track_payload(session, row.track)
+                for row in result["rows"]
+            },
         },
     )
 

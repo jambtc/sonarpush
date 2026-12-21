@@ -29,6 +29,7 @@ from app.models import (
 from app.services import generation as g
 from app.services import spotify, vault
 from app.services import track_archive as archive
+from app.web import translate, translate_format
 
 PROFILE = {
     "id": "distrokid-manual-2026-09-08-v1",
@@ -121,6 +122,7 @@ class Catalog(Input):
     # dati su un rollback, ignorati dall'interfaccia.
     deposit_code: str = Field(default="", max_length=255)
     deposited: bool | None = None
+    recording_owner: str = Field(default="", max_length=255)
     related_rights: str = Field(default="", max_length=2000)
     publisher: str = Field(default="", max_length=255)
     label: str = Field(default="", max_length=255)
@@ -302,6 +304,9 @@ def snapshot(session: Session, release: Release) -> dict:
         track = session.get(Track, link.track_id)
         assert track
         catalog = Catalog(**track.catalog).model_dump(mode="json")
+        # Keep existing package digests stable when no owner was entered.
+        if not catalog["recording_owner"]:
+            catalog.pop("recording_owner")
         if not catalog["has_featured"]:
             catalog["featured"] = ""
         if catalog["composition_type"] != "cover":
@@ -348,7 +353,12 @@ def snapshot(session: Session, release: Release) -> dict:
         if any(s.lower() in ("apple music", "itunes") for s in data["stores"]):
             for role in ("performer", "producer"):
                 if not any(c["role"] == role for c in catalog["credits"]):
-                    missing.append(f"{track.title}: credito {role} per Apple/iTunes")
+                    missing.append(
+                        translate_format(
+                            "{title} — Add the {role} credit in Rights for Apple/iTunes.",
+                            {"title": track.title, "role": translate(role.capitalize())},
+                        )
+                    )
         master = latest(session, track.id, "master")
         if not archive.available(master):
             missing.append(f"{track.title}: master audio")
@@ -363,14 +373,16 @@ def snapshot(session: Session, release: Release) -> dict:
                     f"delivery/{link.disc:02d}-{link.position:03d}-track-{track.id}{extension(master)}",
                 )
             )
-        if any(s.lower() == "spotify" for s in data["stores"]):
+        if not catalog["canvas_skip_reason"] and any(
+            s.lower() == "spotify" for s in data["stores"]
+        ):
             canvas = latest(session, track.id, "canvas")
             if archive.available(canvas):
                 assert canvas is not None
                 files.append(
                     file_entry(canvas, f"extras/spotify-canvas-track-{track.id}.mp4")
                 )
-            elif not catalog["canvas_skip_reason"]:
+            else:
                 materials.append(f"{track.title}: Canvas oppure motivo per saltarlo")
         tracks.append(
             {
@@ -580,9 +592,18 @@ def accepted_ids(session: Session, **subject) -> dict:
     }
 
 
+STORE_HOSTS = {
+    "deezer": {"deezer.com", "www.deezer.com"},
+    "youtube_video": {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"},
+    "youtube_music": {"music.youtube.com"},
+    "apple_music": {"music.apple.com"},
+    "itunes": {"itunes.apple.com", "music.apple.com"},
+}
+
+
 def normalize_identifier(kind: str, value: str, is_track: bool) -> str:
     allowed = (
-        {"isrc", "spotify_track", "distributor_track", "store_url"}
+        {"isrc", "spotify_track", "distributor_track", "store_url", *STORE_HOSTS}
         if is_track
         else {"upc", "spotify_album", "distributor_release", "store_url"}
     )
@@ -610,9 +631,20 @@ def normalize_identifier(kind: str, value: str, is_track: bool) -> str:
                 f"Serve un link o ID Spotify di tipo {expected_type}."
             )
         value = spotify.public_url(ref.ref_id, ref.ref_type) or value
-    elif kind == "store_url":
-        url = urlsplit(value)
-        if url.scheme != "https" or not url.hostname or url.username or url.password:
+    elif kind == "store_url" or kind in STORE_HOSTS:
+        try:
+            url = urlsplit(value)
+            valid = (
+                url.scheme == "https"
+                and url.hostname
+                and url.username is None
+                and url.password is None
+                and (kind not in STORE_HOSTS or url.hostname in STORE_HOSTS[kind])
+                and (kind not in STORE_HOSTS or url.port in (None, 443))
+            )
+        except ValueError:
+            valid = False
+        if not valid:
             raise archive.ArchiveError("Serve un URL HTTPS pubblico senza credenziali.")
     return value
 

@@ -130,8 +130,8 @@ def _panel(page: str) -> str:
 
 def test_the_section_is_in_the_documents_tab(logged_client, track):
     panel = _panel(logged_client.get(f"/brani/{track.id}").text)
-    assert 'data-section="partitura"' in panel
-    assert 'id="partitura" role="tabpanel" hidden' in panel
+    assert '<div id="partitura">' in panel
+    assert "Archivio del brano" in panel
     assert "partitura-form" in panel
 
 

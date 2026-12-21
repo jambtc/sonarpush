@@ -14,6 +14,8 @@ from app.services import generation as g
 PLATFORMS = {
     "spotify": "Spotify",
     "apple_music": "Apple Music",
+    "youtube": "YouTube",
+    "itunes": "iTunes Store",
     "youtube_music": "YouTube Music",
     "amazon_music": "Amazon Music",
     "deezer": "Deezer",

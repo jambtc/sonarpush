@@ -1,0 +1,94 @@
+{% set covers = info.media|selectattr('role','equalto','cover')|selectattr('available')|list %}
+{% set chosen = covers|selectattr('selected_cover')|first %}
+{% set photos = info.photos|selectattr('available')|list %}
+{% set hashes = photos|map(attribute='sha256')|list %}
+{% set sources = photos + (covers|reverse|list) %}
+{% set jobs = info.jobs|selectattr('kind','equalto','cover_adapt')|list %}
+{% set busy = jobs|selectattr('state','in',['queued','running','cancel_requested'])|first %}
+<section id="foto" class="panel dossier-panel" role="tabpanel">
+<div id="copertina" data-selected="{{ chosen.id if chosen else '' }}">
+<div class="art-row art-heading"><h2>Copertina</h2>
+<span role="status" data-art-status>{{ 'Preparazione in corso' if busy else 'Confermata' if chosen else 'Da confermare' }}</span></div>
+<div class="art-workspace">
+{% if sources %}
+<figure>
+<div class="cover-editor-stage"><img draggable="false" loading="lazy" alt="Anteprima copertina per {{ track.title }}"></div>
+<figcaption data-cover-hint></figcaption>
+</figure>
+{% endif %}
+<div class="art-tools">
+{% if busy %}
+<p data-cover-phase>{{ busy.phase }}</p>
+<div class="stem-progress cover-work-progress" role="progressbar" aria-label="Preparazione copertina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ busy.progress or 0 }}"><span data-cover-progress-bar style="--progress: {{ busy.progress or 0 }}%"></span><strong data-cover-progress>{{ busy.progress or 0 }}%</strong></div>
+{% endif %}
+{% if jobs and jobs[0].state == 'failed' %}<p role="alert" class="error">Preparazione non riuscita. {{ jobs[0].error or 'Riprova.' }}</p>{% endif %}
+<div data-cover-edit {{ 'hidden' if chosen or busy }}>
+<form id="photo-upload-form">
+<div class="art-row"><h3>Immagini del brano</h3>
+<input type="hidden" name="role" value="photo">
+<input type="file" name="file" accept="image/jpeg,image/png,image/webp" hidden required>
+<button type="button" class="art-link" data-add-photo><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Carica foto</button>
+<button type="submit" hidden>Carica</button></div>
+<p class="sub" hidden data-upload-progress><span data-upload-progress-status></span></p>
+<p data-form-error class="error" hidden></p>
+</form>
+{% if sources %}
+<div class="art-gallery" role="group" aria-label="Scegli una foto o un ritaglio">
+{% for item in sources if item.role == 'photo' or item.selected_cover or item.sha256 not in hashes %}
+{% set is_photo = item.role == 'photo' %}
+<button type="button" class="art-slot" data-art-source="{{ item.id }}" {% if is_photo %}data-photo-card="{{ item.id }}"{% endif %} aria-pressed="false"
+ title="{{ item.filename }} · {{ item.technical.width }}×{{ item.technical.height }} px · {{ item.content_type }}{% if not is_photo %} · {{ 'Pronta per la consegna' if item.cover_delivery_ok else 'Non idonea per la consegna' }}{% endif %}">
+<img src="/api/catalog/media/{{ item.id }}/thumbnail" alt="" loading="lazy">
+{% if is_photo %}{{ 'Originale' if photos|length == 1 else 'Foto ' ~ loop.index }}
+{% elif item.selected_cover %}Attuale
+{% elif item.technical.get('cover_recipe') %}Ritaglio {{ item.version }}
+{% else %}Originale {{ item.version }}{% endif %}
+</button>
+{% endfor %}
+</div>
+<form data-cover-adapt-form>
+<div class="art-row"><h3>Inquadratura</h3>
+<button type="button" class="art-link" data-cover-reset><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Ripristina</button></div>
+<input type="hidden" name="mode" value="crop">
+<div class="art-modes" role="group" aria-label="Inquadratura">
+<button type="button" data-mode="crop" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v15h15M3 6h15v15"/></svg>Ritaglia</button>
+<button type="button" data-mode="contain" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><rect x="8" y="6" width="8" height="12" rx="1"/></svg>Foto intera</button>
+</div>
+<div data-art-sliders>
+<label>Zoom<input type="range" name="zoom" min="1" max="4" step="0.01" value="1"><output data-cover-zoom></output></label>
+<label>Orizzontale<input type="range" name="focal_x" min="0" max="1" step="0.01" value="0.5"><output></output></label>
+<label>Verticale<input type="range" name="focal_y" min="0" max="1" step="0.01" value="0.5"><output></output></label>
+</div>
+<label class="art-row" data-art-color hidden>Colore dei margini<input type="color" name="background" value="#181b24"></label>
+<div class="art-row art-actions"><small>JPG · 3000 × 3000 px</small><button type="submit" disabled>Conferma copertina</button></div>
+<p data-form-error class="error" hidden></p>
+</form>
+<div class="art-row art-secondary">
+{% if chosen %}<button type="button" class="art-link" data-art-cancel>Annulla modifiche</button>{% endif %}
+<button type="button" class="art-link" data-delete-media="">Elimina immagine</button>
+</div>
+{% else %}<p class="sub">Carica una foto o una copertina già pronta.</p>
+{{ advance('video', 'Vai a Video') }}
+{% endif %}
+</div>
+{% if chosen %}
+<div data-cover-done {{ 'hidden' if busy }}>
+<h3>Copertina confermata</h3>
+<p class="sub">{{ chosen.content_type.split('/')[-1]|upper|replace('JPEG','JPG') }} · {{ chosen.technical.width }} × {{ chosen.technical.height }} px</p>
+<button type="button" class="art-link" data-art-modify>Modifica copertina</button>
+<div class="art-row art-actions"><a class="button button-ghost" href="/api/catalog/media/{{ chosen.id }}/download" download="{{ chosen.download_filename }}">Scarica {{ chosen.content_type.split('/')[-1]|upper|replace('JPEG','JPG') }}</a>
+<button type="button" data-goto-tab="video">Vai a Video →</button></div>
+</div>
+{% endif %}
+</div>
+</div>
+{% if legacy_artwork %}<p>Copertina caricata dal vecchio percorso guidato:</p>
+<div class="cover-preview"><img src="/api/tracks/{{ track.id }}/artwork" alt="Copertina legacy"></div>
+{% if legacy_artwork_info %}<p>{{ legacy_artwork_info.width }}×{{ legacy_artwork_info.height }} px · {{ legacy_artwork_info.content_type }}
+{% if legacy_artwork_info.ok %}<span class="state state-accepted">Pronta per la consegna</span>
+{% else %}<span class="state state-failed">Non idonea per la consegna</span>{% endif %}</p>
+{% if not legacy_artwork_info.ok %}<p class="sub">Per la consegna serve JPG o PNG quadrato, almeno 1000 px (3000 consigliati).</p>{% endif %}
+{% endif %}
+<button type="button" class="ghost" data-transfer-artwork>Trasferisci nell'archivio persistente</button>{% endif %}
+</div>
+</section>
