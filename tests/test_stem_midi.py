@@ -180,11 +180,21 @@ def test_midi_tab_has_separate_runs_and_waveform(
         < response.text.index('data-section="audio-mp3"')
     )
     assert "data-midi-run" in response.text
+    panel = response.text.split('id="audio-midi"', 1)[1].split('id="audio-mp3"', 1)[0]
+    assert 'class="stem-workspace midi-workspace"' in panel
+    assert 'class="midi-bank"' in panel
+    assert "data-midi-audio" in panel and "data-midi-source" not in panel
+    assert 'aria-disabled="true"' in panel.split('class="midi-export"', 1)[1].split(
+        "</section>", 1
+    )[0]
     assert (
         f'data-stem-waveform="/api/catalog/media/{media.id}/waveform?stereo=true"'
         in response.text
     )
-    assert "data-midi-generate" in response.text
+    assert panel.index("data-waveform-status") < panel.index("data-stem-waveform")
+    player = panel.split('class="midi-player"', 1)[1].split("</div>", 1)[0]
+    assert player.index("data-midi-audio") < player.index("data-midi-generate")
+    assert 'aria-label="Genera MIDI' in player and '<svg' in player
     assert 'class="button button-primary disabled" disabled' in response.text
     waveform = logged_client.get(f"/api/catalog/media/{media.id}/waveform")
     assert waveform.status_code == 200
@@ -308,6 +318,13 @@ def test_pair_download_preview_and_delete_source(
     db_session.expire_all()
     job = db_session.get(GenerationJob, job.id)
     preview_id = job.payload["preview_asset_id"]
+    page = logged_client.get(f"/brani/{media.track_id}").text
+    card = page.split("data-midi-stem", 1)[1].split("</section>", 1)[0]
+    assert f'src="/api/assets/{preview_id}/preview"' in card
+    assert f'href="/api/assets/{job.output_id}/export" download' in card
+    assert "data-midi-source" not in card and "data-midi-generate" not in card
+    assert "data-job-timer" not in card and "progressbar" not in card
+    assert ">Scarica MIDI<" not in card and " note</span>" not in card
     # Export sanitization uses real FFmpeg, not our worker stub.
     monkeypatch.setattr(process, "run", real_run)
     download = logged_client.get(f"/api/assets/{job.output_id}/export")

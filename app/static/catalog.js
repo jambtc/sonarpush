@@ -11,11 +11,11 @@
   let submitting = false;
   root.addEventListener('input', event => {
     const form = event.target.closest('form');
-    if (form) dirtyForms.add(form);
+    if (form && !event.target.matches('[data-youtube-seek]')) dirtyForms.add(form);
   });
   root.addEventListener('change', event => {
     const form = event.target.closest('form');
-    if (form) dirtyForms.add(form);
+    if (form && !event.target.matches('[data-youtube-seek]')) dirtyForms.add(form);
   });
   window.addEventListener('beforeunload', event => {
     if (!submitting && dirtyForms.size) { event.preventDefault(); event.returnValue = ''; }
@@ -25,6 +25,13 @@
   const tabs = [...document.querySelectorAll('.dossier-tabs .tab')];
   const mobileTabs = [...document.querySelectorAll('[data-mobile-tab]')];
   const panels = [...document.querySelectorAll('.dossier-panel')];
+  const tools = document.getElementById('track-actions');
+  tools?.querySelector('[data-playlist-menu]')?.addEventListener('click', () => tools.hidePopover());
+  document.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      tools?.showPopover?.();
+    }
+  }, true);
   const picker = root.querySelector('#section-list');
   const rail = root.querySelector('.dossier-tabs');
   const allSections = root.querySelector('.desktop-sections .section-picker');
@@ -61,6 +68,7 @@
     // pannello (SIP-0043). In quel caso si apre il pannello che la contiene e
     // ci si porta sopra; ricadere sul primo tab significava uscire da dove si
     // stava guardando.
+    if (id === 'copertina') id = 'foto';
     if (id && !tabs.some(t => t.dataset.tab === id)) {
       const inner = document.getElementById(id);
       const owner = inner && inner.closest('.dossier-panel');
@@ -139,7 +147,13 @@
     if (!(body instanceof FormData)) headers['Content-Type'] = 'application/json';
     const response = await fetch(url, { method, headers, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
     const data = await response.json();
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+    if (!response.ok) {
+      const issue = Array.isArray(data.detail) ? data.detail[0] : null;
+      const error = new Error(typeof data.detail === 'string' ? data.detail : root.dataset.validationError);
+      error.field = issue?.loc?.at(-1);
+      error.code = issue?.type;
+      throw error;
+    }
     return data;
   }
   function upload(url, form) {
@@ -187,7 +201,7 @@
   function action(el, fn) {
     el.addEventListener(el.tagName === 'FORM' ? 'submit' : 'click', async event => {
       event.preventDefault();
-      const button = el.tagName === 'FORM' ? el.querySelector('button') : el;
+      const button = el.tagName === 'FORM' ? event.submitter || el.querySelector('button[type=submit]') || el.querySelector('button') : el;
       // Disabilitato dal server durante una lavorazione: non riaccenderlo.
       if (button.disabled) return;
       button.disabled = true;
@@ -196,7 +210,7 @@
       if (localError) { localError.hidden = true; localError.textContent = ''; }
       try { await fn(); dirtyForms.delete(el); }
       catch (error) {
-        show(error.message, true);
+        if (!localError || !el.matches('.receipt-form')) show(error.message, true);
         if (localError) {
           localError.textContent = error.message;
           localError.hidden = false;
@@ -214,7 +228,7 @@
     Object.entries(labels).forEach(([value, text]) => role.add(new Option(text, value)));
     role.value = credit.role || 'songwriter';
     const share = document.createElement('input'); share.type = 'number'; share.min = '0'; share.max = '100'; share.step = '.01'; share.placeholder = 'Quota % facoltativa'; share.setAttribute('aria-label', 'Quota percentuale'); share.value = credit.share ?? '';
-    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Rimuovi'; remove.onclick = () => row.remove();
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'ghost'; remove.textContent = 'Rimuovi'; remove.onclick = () => { row.remove(); creditsForm.dispatchEvent(new Event('input', { bubbles: true })); };
     row.append(name, role, share, remove);
     // L'indice lega la riga al credito salvato: le quote depositate vivono in
     // un altro tab e non devono sparire salvando i crediti.
@@ -269,7 +283,10 @@
     const credit = catalog.credits[Number(index)];
     return credit ? { dem_share: credit.dem_share ?? null, drm_share: credit.drm_share ?? null } : {};
   }
+  const creditsForm = document.querySelector('#crediti-form');
+  const depositoForm = document.querySelector('#deposito-form');
   catalog.credits.forEach(creditRow);
+  if (!catalog.credits.length) creditRow({ role: 'composer' });
   document.querySelector('#add-credit').onclick = () => creditRow({}, catalog.credits.length);
   const standaloneChoosers = new Map();
   document.querySelectorAll('[data-name-chooser]').forEach(host => {
@@ -285,46 +302,50 @@
   document.querySelectorAll('[data-condition-control]').forEach(control => {
     const name = control.dataset.conditionControl;
     const update = () => {
-      const visible = control.value === (name === 'cover' ? 'cover' : 'true');
+      const visible = control.value === ({ cover: 'cover', language: '__other' }[name] || 'true');
       document.querySelectorAll(`[data-condition="${name}"]`).forEach(el => { el.hidden = !visible; });
     };
     control.addEventListener('change', update);
     update();
   });
+  const declaration = value => value === '' ? null : value === 'true';
   action(document.querySelector('#brano-form'), async () => {
     const form = new FormData(document.querySelector('#brano-form'));
+    const profile = Number(form.get('artist_profile_id')) || null;
     const branoPayload = {
-      artist_profile_id: form.get('artist_profile_id') ? Number(form.get('artist_profile_id')) : null,
+      title: form.get('title'),
       featured: form.get('featured'),
-      version: form.get('version'), language: form.get('language'),
-      composition_type: form.get('composition_type') || null,
-      cover_original_artist: form.get('cover_original_artist'),
-      cover_original_title: form.get('cover_original_title'),
-      cover_license_confirmed: form.has('cover_license_confirmed'),
-      original_release_date: form.get('original_release_date') || null,
+      version: form.get('version'), language: form.get('language') === '__other' ? form.get('other_language') : form.get('language'),
+      instrumental: declaration(form.get('instrumental')),
+      has_featured: declaration(form.get('has_featured')),
       expected_revision: info.track.catalog_revision,
     };
-    ['explicit', 'instrumental', 'has_featured', 'previously_released'].forEach(k => branoPayload[k] = form.get(k) === '' ? null : form.get(k) === 'true');
-    const trackPayload = { title: form.get('title') };
-    await Promise.all([
-      api(`/api/catalog/tracks/${track}/brano`, branoPayload, 'PUT'),
-      api(`/api/tracks/${track}`, trackPayload, 'PATCH'),
-    ]);
+    if (profile !== info.track.artist_profile_id) branoPayload.artist_profile_id = profile;
+    await api(`/api/catalog/tracks/${track}/brano`, branoPayload, 'PUT');
     location.reload();
   });
-  action(document.querySelector('#crediti-form'), async () => {
-    const form = new FormData(document.querySelector('#crediti-form'));
+  function creditsPayload(deposited = []) {
+    const form = new FormData(creditsForm);
     const payload = { ...Object.fromEntries(form), expected_revision: info.track.catalog_revision };
+    payload.composition_type = form.get('composition_type') || null;
+    payload.cover_license_confirmed = form.has('cover_license_confirmed');
     payload.rights_confirmed = form.has('rights_confirmed');
-    payload.credits = [...document.querySelectorAll('.credit-row')].map(row => ({ ...creditOf(row.dataset.creditIndex), name: row.children[0].value, role: row.children[1].value, share: row.children[2].value === '' ? null : Number(row.children[2].value) }));
+    payload.credits = [...creditsForm.querySelectorAll('.credit-row')]
+      .filter(row => row.children[0].value || row.children[2].value || row.dataset.creditIndex !== '-1')
+      .map(row => ({
+        ...creditOf(row.dataset.creditIndex),
+        ...deposited[row.dataset.creditIndex],
+        name: row.children[0].value, role: row.children[1].value,
+        share: row.children[2].value === '' ? null : Number(row.children[2].value),
+      }));
     // I selettori non sono campi di modulo: il loro valore va messo a mano.
     standaloneChoosers.forEach((chooser, field) => {
       // Solo i campi che appartengono a questo modulo: gli altri hanno il
       // loro comando di salvataggio (SIP-0058).
       if (field === 'label') payload[field] = chooser.value;
     });
-    await api(`/api/catalog/tracks/${track}/crediti`, payload, 'PUT'); location.reload();
-  });
+    return payload;
+  }
   // Il motivo per saltare il Canvas si salva dal tab Video (SIP-0051): e' un
   // campo dei crediti, ma si compila guardando i video.
   // Il ruolo e' una dichiarazione dell'autore, non una proprieta' del file:
@@ -368,6 +389,77 @@
     error.hidden = !reason;
     return !reason;
   }
+  function bindStoreLookup(form) {
+    const isrc = form.querySelector('[data-code="isrc"]');
+    const button = form.querySelector('[data-find-links]');
+    const status = form.querySelector('[data-lookup]');
+    const fields = new Map([...form.querySelectorAll('[data-code]')].map(input => [input.dataset.code, input]));
+    let revision = 0;
+    isrc.addEventListener('input', () => {
+      revision++;
+      status.hidden = true;
+      status.replaceChildren();
+      validateCodeInput(isrc);
+    });
+    button.addEventListener('click', async () => {
+      if (!isrc.value.trim() || !validateCodeInput(isrc)) {
+        isrc.focus();
+        if (!isrc.value.trim()) {
+          isrc.required = true;
+          isrc.reportValidity();
+          isrc.required = false;
+        }
+        return;
+      }
+      const current = revision;
+      button.disabled = true;
+      status.hidden = false;
+      status.textContent = status.dataset.busy;
+      try {
+        const result = await api(`/api/catalog/tracks/${track}/store-links`, { isrc: isrc.value.trim() });
+        if (current !== revision) return;
+        const suggestions = Object.entries(result.links).filter(([kind]) => {
+          const field = fields.get(kind);
+          return field && !field.value.trim();
+        });
+        const text = suggestions.length ? status.dataset.found : status.dataset.empty;
+        status.textContent = [result.title, text, result.partial ? status.dataset.partial : ''].filter(Boolean).join(' · ');
+        for (const [kind, url] of suggestions) {
+          const field = fields.get(kind);
+          const row = document.createElement('div');
+          const link = document.createElement('a');
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = field.labels[0].firstChild.textContent.trim() + ' ↗';
+          if (result.apple_artist && ['apple_music', 'itunes'].includes(kind)) {
+            link.textContent += ' · ⚠ ' + result.apple_artist;
+          }
+          const use = document.createElement('button');
+          use.type = 'button';
+          use.className = 'ghost';
+          use.textContent = status.dataset.use;
+          use.addEventListener('click', () => {
+            if (current === revision && !field.value.trim()) {
+              field.value = url;
+              field.dispatchEvent(new Event('input', { bubbles: true }));
+              validateCodeInput(field);
+            }
+            row.remove();
+            if (!status.childElementCount) status.hidden = true;
+          });
+          row.append(link, use);
+          status.append(row);
+        }
+      } catch {
+        if (current === revision) status.textContent = status.dataset.error;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+  const formSpotifyWasSet = Boolean(codiciForm?.elements.spotify_url.defaultValue);
+  if (codiciForm) bindStoreLookup(codiciForm);
   if (codiciForm) action(codiciForm, async () => {
     const values = new FormData(codiciForm);
     const inputs = [...codiciForm.querySelectorAll('[data-code]')];
@@ -379,8 +471,8 @@
     await api(`/api/catalog/tracks/${track}/codici`, {
       release_id: Number(codiciForm.dataset.releaseId) || null,
       distributor: standaloneChoosers.get('distributor')?.value ?? '',
-      spotify_url: values.get('spotify_url') || null,
-      smartlink_url: values.get('smartlink_url') || null,
+      spotify_url: values.get('spotify_url').trim() || (formSpotifyWasSet ? '' : null),
+      smartlink_url: values.get('smartlink_url').trim(),
       codes: inputs.map(input => ({
         kind: input.dataset.code, value: input.value,
       })),
@@ -442,8 +534,7 @@
     sharesHost.addEventListener('input', totals);
     totals();
   }
-  const depositoForm = document.querySelector('#deposito-form');
-  if (depositoForm) action(depositoForm, async () => {
+  function depositPayload() {
     const form = new FormData(depositoForm);
     const text = key => (form.get(key) || '').trim();
     const shareOf = (index, kind) => {
@@ -471,9 +562,32 @@
         drm_share: shareOf(index, 'drm'),
       })),
     };
-    await api(`/api/catalog/tracks/${track}/depositi`, payload, 'PUT');
-    location.reload();
-  });
+    return payload;
+  }
+
+  // The two visible forms share one catalog revision. Save simultaneous edits
+  // together, matching the deposited shares by original index, never by name.
+  for (const form of [creditsForm, depositoForm]) {
+    const other = form === creditsForm ? depositoForm : creditsForm;
+    const submit = form.querySelector('[type=submit]');
+    const label = submit.textContent;
+    const updateLabel = () => {
+      submit.textContent = dirtyForms.has(other) ? 'Salva crediti e pratica' : label;
+    };
+    root.addEventListener('input', updateLabel);
+    root.addEventListener('change', updateLabel);
+    action(form, async () => {
+      const both = dirtyForms.has(other);
+      if (both && !other.reportValidity()) throw new Error('Verifica i dati evidenziati.');
+      const credits = form === creditsForm || both;
+      const deposit = both || !credits ? depositPayload() : null;
+      const payload = credits ? creditsPayload(deposit?.credits) : deposit;
+      if (both) payload.deposit = deposit.deposit;
+      const endpoint = credits ? 'crediti' : 'depositi';
+      await api(`/api/catalog/tracks/${track}/${endpoint}`, payload, 'PUT');
+      location.reload();
+    });
+  }
   const documentoForm = document.querySelector('#documento-form');
   if (documentoForm) action(documentoForm, async () => {
     await api(`/api/catalog/tracks/${track}/documenti`, new FormData(documentoForm));
@@ -484,33 +598,42 @@
     await api(`/api/catalog/documenti/${button.dataset.deleteDocument}`, { confirm: true }, 'DELETE');
     location.reload();
   }));
-  action(document.querySelector('#media-form'), async () => {
-    const form = document.querySelector('#media-form');
-    await upload(`/api/catalog/tracks/${track}/media`, form); location.reload();
-  });
+  const audioUpload = document.querySelector('#media-form');
+  const audioFile = audioUpload.elements.file;
+  audioUpload.querySelector('[data-pick-audio]').addEventListener('click', () => audioFile.click());
   const photoUploadForm = document.querySelector('#photo-upload-form');
-  if (photoUploadForm) action(photoUploadForm, async () => {
-    show('Caricamento foto in corso…');
-    await api(`/api/catalog/tracks/${track}/media`, new FormData(photoUploadForm)); location.reload();
+  const visualUpload = document.querySelector('#visual-upload');
+  document.querySelectorAll('[data-add-visual]').forEach(button => {
+    button.addEventListener('click', () => visualUpload.elements.file.click());
   });
+  for (const form of [audioUpload, photoUploadForm, visualUpload]) {
+    const input = form.elements.file;
+    input.addEventListener('change', () => { if (input.files.length) form.requestSubmit(); });
+    action(form, async () => {
+      if (input.files.length !== 1) throw new Error('Scegli un solo file.');
+      if (form === visualUpload) {
+        form.hidden = false;
+        form.elements.role.value = input.files[0].type.startsWith('image/') ? 'photo' : 'video';
+      }
+      try {
+        const result = await upload(`/api/catalog/tracks/${track}/media`, form);
+        if (form === photoUploadForm) {
+          const url = new URL(location.href);
+          url.searchParams.set('photo', result.id);
+          history.replaceState(null, '', url);
+        }
+        location.reload();
+      } catch (error) {
+        input.value = '';
+        form.querySelector('[data-upload-progress]')?.setAttribute('hidden', '');
+        throw error;
+      }
+    });
+  }
+  photoUploadForm.querySelector('[data-add-photo]').addEventListener('click', () => photoUploadForm.elements.file.click());
   const videoUploadForm = document.querySelector('#video-upload-form');
   if (videoUploadForm) action(videoUploadForm, async () => {
     await upload(`/api/catalog/tracks/${track}/media`, videoUploadForm); location.reload();
-  });
-  const coverUploadForm = document.querySelector('#cover-upload-form');
-  if (coverUploadForm) action(coverUploadForm, async () => {
-    show('Caricamento e verifica integrità in corso…');
-    await api(`/api/catalog/tracks/${track}/media`, new FormData(coverUploadForm)); location.reload();
-  });
-  const coverFromPhotoForm = document.querySelector('#cover-from-photo-form');
-  if (coverFromPhotoForm) action(coverFromPhotoForm, async () => {
-    const source = document.querySelector('input[name="cover-photo-source"]:checked');
-    if (!source) throw new Error('Seleziona una immagine per la copertina.');
-    const result = await api(`/api/catalog/media/${source.value}/use-as-cover`, {});
-    show(result.action === 'selected'
-      ? 'Copertina selezionata.'
-      : `Immagine non adatta: ${(result.issues || []).join(' ')} Chiedi l'adattamento qui sotto.`);
-    location.reload();
   });
   const mp3Button = document.querySelector('[data-mp3-generate]');
   const mp3Album = document.querySelector('[data-mp3-album]');
@@ -621,7 +744,10 @@
     document.addEventListener('click', event => { if (event.target.closest('[data-tab],[data-mobile-tab],[data-section]')) stop(); });
     form.closest('details')?.addEventListener('toggle', () => {
       if (!form.closest('details').open) stop();
-      else if (clip.readyState === 0) { clip.preload = 'metadata'; clip.load(); }
+      else {
+        form.closest('article')?.querySelector('.clip-preview')?.pause();
+        if (clip.readyState === 0) { clip.preload = 'metadata'; clip.load(); }
+      }
     });
     update();
     action(form, async () => {
@@ -646,6 +772,8 @@
     const audio = youtubeForm.querySelector('[data-youtube-audio]');
     const play = youtubeForm.querySelector('[data-youtube-play]');
     const playStatus = youtubeForm.querySelector('[data-youtube-play-status]');
+    const seek = youtubeForm.querySelector('[data-youtube-seek]');
+    const mute = youtubeForm.querySelector('[data-youtube-mute]');
     const scene = youtubeForm.querySelector('[data-youtube-scene]');
     const sequence = youtubeForm.elements.sequence;
     const loopVideo = document.createElement('video');
@@ -656,12 +784,12 @@
     const layout = () => sequence?.value || (chosen('canvas') ? 'image_canvas_image' : 'single');
     const previewVisible = () => !document.hidden && !youtubeForm.closest('[hidden]');
     const canvasScene = () => !!chosen('canvas') && (scene?.value === 'canvas' || layout() === 'single');
-    let previewEnd = 10;
+    let position = 0, playbackId = 0;
     const sceneStart = () => canvasScene() ? (['image_canvas', 'image_canvas_image'].includes(layout()) ? 15 : 0)
       : scene?.value === 'outro' && Number.isFinite(audio?.duration) ? Math.max(0, audio.duration - 10) : 0;
     const composition = document.createElement('canvas');
     composition.width = 1920; composition.height = 1080;
-    let audioContext, analyser, raf, deadline;
+    let audioContext, analyser, raf;
     let ready = false, playing = false;
     const frequencies = new Uint8Array(1024), samples = new Uint8Array(2048);
     function draw(energy = 0, spectrum = false) {
@@ -690,20 +818,51 @@
         ctx.fillRect(360 + bar * 1200 / 72, 1040 - height, 1200 / 72 - 3, height);
       }
     }
-    function stopPreview() {
-      playing = false; audio?.pause(); loopVideo.pause();
-      clearTimeout(deadline); if (raf) cancelAnimationFrame(raf); if (clipRaf) cancelAnimationFrame(clipRaf);
-      if (play) play.textContent = 'Ascolta anteprima · 10 secondi';
-      if (playStatus) playStatus.textContent = '';
+    function previewLength() {
+      const limit = scene?.value === 'outro' ? 10 : 15;
+      if (!Number.isFinite(audio?.duration)) return limit;
+      return Math.min(limit, Math.max(0, audio.duration - sceneStart()));
+    }
+    function displayPosition(seconds) {
+      if (!seek) return;
+      const length = previewLength();
+      position = Math.min(length, Math.max(0, seconds));
+      seek.max = length;
+      seek.value = position;
+      const clock = value => '0:' + String(Math.floor(value)).padStart(2, '0');
+      const text = clock(position) + ' / ' + clock(length);
+      if (playStatus.textContent !== text) {
+        playStatus.textContent = text;
+        seek.setAttribute('aria-valuetext', text);
+      }
+    }
+    function setPlaying(active) {
+      playing = active;
+      play?.setAttribute('aria-pressed', String(active));
+      play?.setAttribute('aria-label', active ? 'Pausa anteprima' : 'Ascolta anteprima');
+    }
+    function stopPreview(reset = true) {
+      playbackId++;
+      setPlaying(false);
+      audio?.pause(); loopVideo.pause();
+      if (raf) cancelAnimationFrame(raf);
+      if (clipRaf) cancelAnimationFrame(clipRaf);
+      raf = clipRaf = null;
+      displayPosition(reset ? 0 : audio.currentTime - sceneStart());
       draw();
     }
-    function animate() {
+    function syncPosition() {
       if (!playing) return;
-      if (audio.currentTime >= previewEnd || audio.ended) { stopPreview(); return; }
+      const elapsed = audio.currentTime - sceneStart();
+      if (elapsed >= previewLength() || audio.ended) stopPreview();
+      else displayPosition(elapsed);
+    }
+    function animate() {
+      syncPosition();
+      if (!playing) return;
       analyser.getByteFrequencyData(frequencies); analyser.getByteTimeDomainData(samples);
       const rms = Math.sqrt(samples.reduce((sum, value) => sum + ((value - 128) / 128) ** 2, 0) / samples.length);
       draw(Math.min(1, rms * 6), true);
-      playStatus.textContent = ` ${Math.min(10, Math.max(0, audio.currentTime - sceneStart())).toFixed(1)} / 10 s`;
       raf = requestAnimationFrame(animate);
     }
     function animateClip() {
@@ -712,9 +871,26 @@
     }
     loopVideo.addEventListener('loadeddata', () => { if (canvasScene()) { draw(); if (!playing && !clipRaf) animateClip(); } });
     loopVideo.addEventListener('error', () => { if (canvasScene()) notice.textContent = 'Video non riproducibile. Prova Ascolta anteprima o verifica il formato del file.'; });
+    function syncClip() {
+      if (canvasScene() && Number.isFinite(loopVideo.duration) && loopVideo.duration > 0) {
+        loopVideo.currentTime = position % loopVideo.duration;
+      }
+    }
+    mute?.addEventListener('click', () => {
+      audio.muted = !audio.muted;
+      mute.setAttribute('aria-pressed', String(audio.muted));
+      mute.setAttribute('aria-label', audio.muted ? 'Attiva audio' : 'Disattiva audio');
+    });
+    seek?.addEventListener('input', () => {
+      displayPosition(seek.valueAsNumber);
+      if (playing && position >= previewLength()) { stopPreview(); return; }
+      if (playing) audio.currentTime = sceneStart() + position;
+      syncClip();
+    });
     play?.addEventListener('click', async () => {
       if (play.disabled) return;
-      if (playing) { stopPreview(); return; }
+      if (playing) { stopPreview(false); return; }
+      const id = ++playbackId;
       play.disabled = true;
       try {
         if (!audio) return;
@@ -726,6 +902,7 @@
         }
         document.querySelectorAll('audio,video').forEach(other => { if (other !== audio) other.pause(); });
         await audioContext.resume();
+        if (id !== playbackId) return;
         if (scene && scene.value !== 'intro' && !Number.isFinite(audio.duration)) {
           await new Promise((resolve, reject) => {
             const cleanup = () => { audio.removeEventListener('loadedmetadata', loaded); audio.removeEventListener('error', failed); };
@@ -736,19 +913,28 @@
             audio.load();
           });
         }
-        audio.currentTime = sceneStart();
-        previewEnd = audio.currentTime + 10;
+        if (id !== playbackId) return;
+        if (position >= previewLength()) displayPosition(0);
+        audio.currentTime = sceneStart() + position;
         if (canvasScene()) {
-          if (clipRaf) cancelAnimationFrame(clipRaf); clipRaf = null;
-          loopVideo.currentTime = 0; await loopVideo.play();
+          if (clipRaf) cancelAnimationFrame(clipRaf);
+          clipRaf = null;
+          syncClip();
+          await loopVideo.play();
         }
-        await audio.play(); playing = true; play.textContent = 'Ferma anteprima';
-        deadline = setTimeout(stopPreview, 10000); animate();
-      } catch (error) { stopPreview(); notice.textContent = error.message; }
-      finally { play.disabled = false; }
+        if (id !== playbackId) return;
+        await audio.play();
+        if (id !== playbackId) { audio.pause(); return; }
+        setPlaying(true);
+        animate();
+      } catch (error) {
+        if (id === playbackId) { stopPreview(); notice.textContent = error.message; }
+      } finally { play.disabled = false; }
     });
-    audio?.addEventListener('timeupdate', () => { if (audio.currentTime >= previewEnd) stopPreview(); });
-    audio?.addEventListener('ended', stopPreview);
+    audio?.addEventListener('loadedmetadata', () => displayPosition(position));
+    audio?.addEventListener('timeupdate', syncPosition);
+    audio?.addEventListener('pause', () => { if (playing && audio.paused) stopPreview(audio.ended); });
+    audio?.addEventListener('ended', () => stopPreview());
     audio?.addEventListener('error', () => { stopPreview(); notice.textContent = 'Audio anteprima non disponibile.'; });
     document.addEventListener('click', event => {
       const navigation = event.target.closest('[data-tab],[data-mobile-tab],[data-section]');
@@ -856,6 +1042,7 @@
         else if (changed?.value === 'canvas' || (mode === 'canvas_image' && scene.value === 'intro')) scene.value = 'canvas';
         else if (scene.selectedOptions[0]?.disabled) scene.value = 'intro';
       }
+      displayPosition(0);
       preview();
     }
     choices.forEach(select => select.addEventListener('change', () => {
@@ -866,7 +1053,7 @@
     scene?.addEventListener('change', () => { stopPreview(); preview(); });
     color.addEventListener('input', preview); title.addEventListener('input', preview);
     blur.addEventListener('input', preview);
-    if (sequence) updateChoices(); else preview();
+    if (sequence) updateChoices(); else { displayPosition(0); preview(); }
     youtubeForm.addEventListener('submit', async event => {
       event.preventDefault();
       const central = chosen('central'), background = chosen('background');
@@ -918,7 +1105,11 @@
     let peaks = null;
     let duration = Number(start?.max || 0) + 6;
     let promoRestartTimer = null;
-    const selectedDuration = () => Number(promoForm.querySelector('[name="promo_duration"]:checked')?.value || 15);
+    const selectedDuration = () => Number(promoForm.elements.promo_duration?.value || 15);
+    const title = promoForm.elements.promo_title;
+    title.addEventListener('input', () => {
+      promoForm.querySelector('.promo-preview-title').textContent = title.value.trim();
+    });
     const clock = value => {
       const minutes = Math.floor(value / 60);
       const seconds = (value % 60).toFixed(1).padStart(4, '0');
@@ -953,6 +1144,7 @@
     const updatePromoRange = () => {
       if (!start) return;
       const clipDuration = selectedDuration();
+      promoForm.querySelector('[data-promo-seconds]').textContent = clipDuration + ' s';
       start.max = String(Math.max(0, duration - clipDuration));
       if (Number(start.value) > Number(start.max)) start.value = start.max;
       const from = Number(start.value);
@@ -1006,6 +1198,7 @@
       });
       start.addEventListener('change', () => restartPromoAudio());
     }
+    canvas?.closest('details')?.addEventListener('toggle', drawPromoWaveform);
     if (canvas) fetch(canvas.dataset.promoWaveform)
       .then(response => response.ok ? response.json() : Promise.reject(new Error('Forma d’onda non disponibile.')))
       .then(data => { peaks = data.data[0]; duration = data.duration; drawPromoWaveform(); })
@@ -1069,9 +1262,9 @@
       refreshPromoPreview();
     }));
     promoForm.querySelectorAll('[name="promo_duration"]').forEach(input => {
-      input.addEventListener('change', () => {
+      input.addEventListener('input', () => {
         updatePromoRange();
-        restartPromoAudio();
+        restartPromoAudio(120);
       });
     });
     if (ctaText) ctaText.addEventListener('input', refreshPromoPreview);
@@ -1091,7 +1284,7 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) previewClip?.pause(); });
     document.addEventListener('click', event => {
       const navigation = event.target.closest('[data-tab],[data-mobile-tab],[data-section]');
-      if (navigation) { previewClip?.pause(); if (navigation.dataset.section === 'video-promotion') requestAnimationFrame(refreshPromoPreview); }
+      if (navigation) { previewClip?.pause(); if (navigation.dataset.section === 'video-promotion' || navigation.dataset.tab === 'video') requestAnimationFrame(refreshPromoPreview); }
     });
     action(promoForm, async () => {
       const image = imageRoles.find(input => input.value === 'central');
@@ -1112,6 +1305,7 @@
           background_image_id: background ? Number(background.dataset.mediaId) : null,
           start: Number(start.value),
           duration: selectedDuration(),
+          overlay_title: title.value.trim(),
           gradient: gradient?.value || 'spotify',
           cta_text: ctaText?.value.trim() || 'LISTEN TO SPOTIFY',
           background_blur: Number(promoBlur.value),
@@ -1128,20 +1322,10 @@
       window.location.reload();
     });
   }
-  const promoFeatured = document.querySelector('[data-promo-featured]');
-  document.querySelectorAll('[data-promo-select]').forEach(button => {
-    button.addEventListener('click', () => {
-      if (!promoFeatured) return;
-      const id = button.dataset.promoSelect;
-      promoFeatured.src = `/api/catalog/media/${id}/preview`;
-      const download = document.querySelector('[data-promo-download]');
-      const deleteButton = document.querySelector('[data-promo-delete]');
-      if (download) download.href = `/api/catalog/media/${id}/download`;
-      if (deleteButton) deleteButton.dataset.deleteMedia = id;
-      promoFeatured.load();
-      promoFeatured.play().catch(() => {});
-    });
-  });
+  const generatedPlayers = document.querySelectorAll('.video-result video');
+  generatedPlayers.forEach(player => player.addEventListener('play', () => {
+    generatedPlayers.forEach(other => { if (other !== player) other.pause(); });
+  }));
 
   // ── Sezioni interne a un pannello (SIP-0043, generalizzate da SIP-0046) ──
   // Una sezione alla volta: scorrendo si vedeva tutto insieme, e le parti
@@ -1199,16 +1383,12 @@
     return false;
   };
 
-  // I passi della catena audio (SIP-0078) non hanno un interruttore proprio:
-  // riusano quello delle sezioni, altrimenti al primo ritocco diventerebbero
-  // due comportamenti diversi per la stessa navigazione.
-  document.querySelectorAll('[data-chain-jump]').forEach(button => {
-    button.addEventListener('click', () => {
-      const id = button.dataset.chainJump;
-      if (!window.sonarpushShowSection(id)) return;
-      history.replaceState(null, '', `#${id}`);
-      const panel = document.getElementById(id);
-      if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.querySelectorAll('.studio-technical').forEach(card => {
+    const versions = card.querySelectorAll('[data-technical-version]');
+    card.querySelectorAll('input[name="technical-version"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        versions.forEach(panel => { panel.hidden = panel.dataset.technicalVersion !== radio.value; });
+      });
     });
   });
 
@@ -1222,7 +1402,7 @@
     const feedback = block.querySelector('[data-publish-feedback]');
     if (save) action(save, async () => {
       await api(`/api/catalog/tracks/${track}/promotion-copy`, {
-        text: text ? text.value : null,
+        text: text?.value.trim() || null,
         brief: brief ? brief.value : null,
       }, 'PUT');
       if (feedback) feedback.textContent = 'Salvato';
@@ -1253,9 +1433,9 @@
       if (picker?.open) picker.close();
       const id = button.dataset.gotoTab;
       const tab = tabs.find(item => item.dataset.tab === id);
-      if (!tab) return navigate(id);
+      if (!tab && id !== 'copertina') return navigate(id);
       // Dispatch the same event as a direct selection so video previews stop.
-      tab.click();
+      if (tab) tab.click(); else navigate(id);
       const panel = document.getElementById(id);
       panel.tabIndex = -1;
       panel.focus({ preventScroll: true });
@@ -1394,15 +1574,6 @@
     });
     applyLevels();
   }
-  document.querySelectorAll('[data-adapt-cover]').forEach(button => action(button, async () => {
-    await api(`/api/catalog/media/${button.dataset.adaptCover}/adapt-cover`, {});
-    location.reload();
-  }));
-  document.querySelectorAll('[data-cover-review]').forEach(button => action(button, async () => {
-    if (button.dataset.coverReview === 'delete' && !await window.sonarpushConfirm('Eliminare questa proposta? La copertina di partenza resta disponibile.')) return;
-    await api(`/api/catalog/media/${button.dataset.mediaId}/cover-review`, { decision: button.dataset.coverReview });
-    location.reload();
-  }));
   document.querySelectorAll('[data-job-timer]').forEach(timer => {
     const startedAt = Date.now();
     const base = Number(timer.dataset.seconds || 0);
@@ -1442,24 +1613,6 @@
   }));
   document.querySelectorAll('[data-loudness]').forEach(el => action(el, async () => {
     await api(`/api/catalog/media/${el.dataset.loudness}/loudness`, {}); location.reload();
-  }));
-  document.querySelectorAll('[data-normalize]').forEach(el => action(el, async () => {
-    const text = `Creare una nuova versione a ${el.dataset.targetLufs} LUFS, ceiling ${el.dataset.ceiling} dBTP? Il master attuale (${el.dataset.currentLufs} LUFS) resta intatto. La nuova versione non sarà usata nei pacchetti finché non la selezioni.`;
-    if (!await window.sonarpushConfirm(text)) return;
-    await api(`/api/catalog/media/${el.dataset.normalize}/normalize`, { confirm: true }); location.reload();
-  }));
-  document.querySelectorAll('[data-remaster-container]').forEach(el => action(el, async () => {
-    if (!await window.sonarpushConfirm('Creare una nuova versione a 24 bit? Cambia solo il contenitore, non la risoluzione reale del segnale. Il master attuale resta intatto.')) return;
-    await api(`/api/catalog/media/${el.dataset.remasterContainer}/remaster-container`, { confirm: true }); location.reload();
-  }));
-  document.querySelectorAll('[data-mastering-form]').forEach(form => action(form, async () => {
-    show('Masterizzazione in corso, può richiedere qualche minuto…');
-    await api(`/api/catalog/media/${form.dataset.masteringMedia}/master`, new FormData(form));
-    location.reload();
-  }));
-  document.querySelectorAll('[data-select-master]').forEach(el => action(el, async () => {
-    if (!await window.sonarpushConfirm('Usare questa versione master per nuovi video e pacchetti di distribuzione? I pacchetti già approvati restano invariati.')) return;
-    await api(`/api/catalog/media/${el.dataset.selectMaster}/select-master`, { confirm: true }); location.reload();
   }));
   const backingRoot = document.querySelector('[data-stem-backing]');
   const backingButton = backingRoot?.querySelector('[data-backing-generate]');
@@ -1547,32 +1700,125 @@
   }
   document.querySelectorAll('[data-stems]').forEach(el => action(el, () => startStems(el)));
   document.querySelectorAll('[data-cover-adapt-form]').forEach(form => {
-    const image = form.querySelector('.cover-editor-stage img');
-    const stage = form.querySelector('.cover-editor-stage');
+    const studio = form.closest('#copertina');
+    const stage = studio.querySelector('.cover-editor-stage');
+    const image = stage.querySelector('img');
+    const editing = studio.querySelector('[data-cover-edit]');
+    const done = studio.querySelector('[data-cover-done]');
+    const status = studio.querySelector('[data-art-status]');
+    const caption = studio.querySelector('[data-cover-hint]');
+    const submit = form.querySelector('[type=submit]');
+    const remove = studio.querySelector('[data-delete-media]');
+    const choices = [...studio.querySelectorAll('[data-art-source]')];
+    const current = studio.dataset.selected;
+    const { mode, background, focal_x: horizontal, focal_y: vertical, zoom } = form.elements;
+    const sliders = [zoom, horizontal, vertical];
+    const roundPixel = n => n % 2 === 0.5 ? Math.floor(n) : Math.round(n);
+    let drag;
     const update = () => {
-      const values = new FormData(form);
-      const contain = values.get('mode') === 'contain';
-      stage.style.backgroundColor = values.get('background');
-      image.style.objectFit = contain ? 'contain' : 'cover';
-      image.style.objectPosition = `${Number(values.get('focal_x')) * 100}% ${Number(values.get('focal_y')) * 100}%`;
-      image.style.transform = contain ? 'none' : `scale(${values.get('zoom')})`;
-      form.querySelector('[data-cover-zoom]').textContent = `${Number(values.get('zoom')).toFixed(2)}×`;
-      [...form.querySelectorAll('[name="focal_x"], [name="focal_y"], [name="zoom"]')].forEach(control => { control.closest('label').classList.toggle('control-muted', contain); });
+      const contain = mode.value === 'contain';
+      const fixed = editing.hidden || contain;
+      const width = image.naturalWidth;
+      const height = image.naturalHeight;
+      const scale = contain ? 1 : Number(zoom.value);
+      const side = Math.max(1, roundPixel(Math.min(width, height) / scale));
+      const x = roundPixel((width - side) * Number(horizontal.value));
+      const y = roundPixel((height - side) * Number(vertical.value));
+      stage.style.backgroundColor = background.value;
+      zoom.disabled = contain;
+      horizontal.disabled = contain || width <= side;
+      vertical.disabled = contain || height <= side;
+      form.querySelector('[data-art-sliders]').hidden = contain;
+      form.querySelector('[data-art-color]').hidden = !contain;
+      form.querySelectorAll('[data-mode]').forEach(button => {
+        button.setAttribute('aria-pressed', String(mode.value === button.dataset.mode));
+      });
+      sliders.forEach(el => {
+        const value = el === zoom ? scale.toFixed(2).replace('.', ',') + '×' : Math.round(el.value * 100) + '%';
+        el.nextElementSibling.value = el.disabled ? '—' : value;
+      });
+      if (!image.complete || !width || !height) return;
+      const canMove = !fixed && (width > side || height > side);
+      stage.classList.toggle('movable', canMove);
+      caption.textContent = fixed ? '' : canMove ? 'Trascina la foto per spostarla' : 'Aumenta lo zoom per spostare la foto';
+      const percent = pixels => (100 * pixels / side) + '%';
+      Object.assign(image.style, contain
+        ? { width: '100%', height: '100%', left: '0', top: '0' }
+        : { width: percent(width), height: percent(height), left: percent(-x), top: percent(-y) });
+      // The API expects the crop centre in source coordinates.
+      return {
+        mode: mode.value, background: background.value, zoom: scale, confirm: true,
+        focal_x: contain || horizontal.value === '0.5' ? 0.5 : (x + side / 2) / width,
+        focal_y: contain || vertical.value === '0.5' ? 0.5 : (y + side / 2) / height,
+      };
     };
+    image.addEventListener('load', () => { submit.disabled = false; update(); });
+    image.addEventListener('error', () => {
+      caption.textContent = 'Anteprima non disponibile. Scegli un’altra immagine.';
+      submit.disabled = true;
+    });
+    function choose(id) {
+      form.reset();
+      mode.value = 'crop';
+      dirtyForms.delete(form);
+      form.dataset.coverMedia = remove.dataset.deleteMedia = id;
+      choices.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.artSource === id)));
+      form.querySelector('[data-form-error]').hidden = true;
+      if (image.dataset.source !== id) {
+        submit.disabled = true;
+        image.dataset.source = id;
+        image.src = '/api/catalog/media/' + id + '/download';
+      }
+      update();
+    }
+    function edit(isEditing) {
+      editing.hidden = !isEditing;
+      if (done) done.hidden = isEditing;
+      status.textContent = isEditing ? 'Da confermare' : 'Confermata';
+      status.classList.toggle('ready', !isEditing);
+      choose(current || choices[0].dataset.artSource);
+    }
+    studio.querySelector('[data-art-modify]')?.addEventListener('click', () => edit(true));
+    studio.querySelector('[data-art-cancel]')?.addEventListener('click', () => edit(false));
+    choices.forEach(button => button.addEventListener('click', () => choose(button.dataset.artSource)));
+    form.querySelector('[data-cover-reset]').addEventListener('click', () => choose(form.dataset.coverMedia));
+    form.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
+      mode.value = button.dataset.mode;
+      mode.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
     form.addEventListener('input', update);
     form.addEventListener('change', update);
-    update();
+    stage.addEventListener('pointerdown', event => {
+      if (!stage.classList.contains('movable') || !event.isPrimary || event.button !== 0) return;
+      stage.setPointerCapture(event.pointerId);
+      drag = { x: event.clientX, y: event.clientY, left: +horizontal.value, top: +vertical.value };
+    });
+    stage.addEventListener('pointermove', event => {
+      if (!drag || !stage.hasPointerCapture(event.pointerId)) return;
+      if (!horizontal.disabled) horizontal.value = drag.left - (event.clientX - drag.x) / (image.clientWidth - stage.clientWidth);
+      if (!vertical.disabled) vertical.value = drag.top - (event.clientY - drag.y) / (image.clientHeight - stage.clientHeight);
+      dirtyForms.add(form);
+      update();
+    });
+    stage.addEventListener('lostpointercapture', () => { drag = null; });
+    const requested = new URLSearchParams(location.search).get('photo');
+    const uploaded = choices.find(button => button.dataset.photoCard === requested);
+    if (studio.querySelector('.cover-work-progress')) {
+      choose(current || choices[0].dataset.artSource);
+    } else if (uploaded) {
+      edit(true);
+      choose(uploaded.dataset.artSource);
+      const url = new URL(location.href);
+      url.searchParams.delete('photo');
+      history.replaceState(null, '', url);
+    } else edit(!current);
     action(form, async () => {
-      const values = Object.fromEntries(new FormData(form));
-      ['focal_x', 'focal_y', 'zoom'].forEach(key => { values[key] = Number(values[key]); });
-      await api(`/api/catalog/media/${form.dataset.coverMedia}/adapt-cover`, values);
+      const values = update();
+      if (!values) throw new Error('Attendi il caricamento della foto.');
+      await api('/api/catalog/media/' + form.dataset.coverMedia + '/adapt-cover', values);
       location.reload();
     });
   });
-  document.querySelectorAll('[data-select-cover]').forEach(el => action(el, async () => {
-    if (!await window.sonarpushConfirm('Usare questa versione come copertina di questa release?')) return;
-    await api(`/api/catalog/media/${el.dataset.selectCover}/select-cover`, { confirm: true }); location.reload();
-  }));
   document.querySelectorAll('[data-ab-player]').forEach(player => {
     const choices = [...player.querySelectorAll('[data-ab-switch]')];
     const audio = Object.fromEntries(
@@ -1655,9 +1901,13 @@
   const releaseTrackList = releaseForm.querySelector('[data-release-track-list]');
   const releaseSubmit = releaseForm.querySelector('[data-release-submit]');
   const releaseMembers = [...releaseForm.querySelectorAll('.release-member')];
+  const declarations = releaseForm.querySelector('[data-track-declarations]');
+  const currentMember = releaseMembers.find(row => Number(row.dataset.trackId) === Number(track));
+  currentMember?.querySelector('[data-member-selected]').addEventListener('change', updateReleaseMode);
   function updateReleaseMode() {
     const single = releaseKind.value === 'single';
     releaseTrackList.hidden = single;
+    declarations.hidden = !single && !currentMember?.querySelector('[data-member-selected]').checked;
     if (releaseForm.elements.tracks) releaseForm.elements.tracks.required = !single;
     releaseSubmit.textContent = releaseForm.elements.release_id.value
       ? 'Salva release'
@@ -1678,7 +1928,14 @@
     ['artist','language','genre','label','territories','account_notes'].forEach(k => data[k] = fields[k]);
     data.stores = fields.stores.split(',').map(s => s.trim()).filter(Boolean);
     data.planned_date = fields.planned_date || null; data.cover_media_id = Number(fields.cover_media_id) || null;
-    const saved = await api(`/api/catalog/releases${fields.release_id ? '/' + fields.release_id : ''}`, { title: fields.title, kind: fields.kind, data, tracks }, fields.release_id ? 'PUT' : 'POST');
+    const trackDeclarations = declarations.hidden ? null : {
+      track_id: Number(track),
+      expected_revision: info.track.catalog_revision,
+      explicit: declaration(fields.explicit),
+      previously_released: declaration(fields.previously_released),
+      original_release_date: fields.original_release_date || null,
+    };
+    const saved = await api(`/api/catalog/releases${fields.release_id ? '/' + fields.release_id : ''}`, { title: fields.title, kind: fields.kind, data, tracks, declarations: trackDeclarations }, fields.release_id ? 'PUT' : 'POST');
     location.assign(`/brani/${track}?release_id=${saved.id}#release`);
   });
   async function editRelease(id, reveal = false) {
@@ -1708,7 +1965,7 @@
   document.querySelector('#existing-release').onchange = event => {
     if (event.target.value) location.assign(`/brani/${track}?release_id=${event.target.value}#release`);
   };
-  document.querySelector('#reset-release').onclick = () => { releaseExtra = {}; releaseForm.reset(); releaseForm.elements.release_id.value = ''; updateReleaseMode(); };
+  document.querySelector('#reset-release').onclick = () => { releaseExtra = {}; releaseForm.reset(); releaseForm.elements.previously_released.dispatchEvent(new Event('change')); releaseForm.elements.release_id.value = ''; updateReleaseMode(); };
   // La release attiva governa form, checklist, pacchetti e codici.
   const activeReleaseId = Number(releaseForm.dataset.activeReleaseId);
   if (activeReleaseId) editRelease(activeReleaseId).catch(e => show(e.message, true));
@@ -1719,7 +1976,34 @@
     if (!await window.sonarpushConfirm('Eliminare questo pacchetto approvato per errore? Possibile solo se non è mai stata registrata una consegna con questa versione.')) return;
     await api(`/api/catalog/packages/${el.dataset.discardPackage}`, undefined, 'DELETE'); location.reload();
   }));
-  document.querySelectorAll('.receipt-form').forEach(form => action(form, async () => { const data = Object.fromEntries(new FormData(form)); data.submitted_at = new Date(data.submitted_at).toISOString(); await api(`/api/catalog/packages/${form.dataset.package}/submit`, data); location.reload(); }));
+  document.querySelectorAll('.receipt-form').forEach(form => {
+    const date = form.elements.submitted_at;
+    const alert = form.querySelector('[data-form-error]');
+    date.addEventListener('input', () => {
+      date.removeAttribute('aria-invalid');
+      alert.hidden = true;
+      alert.textContent = '';
+    });
+    function invalidDate(message) {
+      date.setAttribute('aria-invalid', 'true');
+      date.focus();
+      return new Error(message);
+    }
+    action(form, async () => {
+      const data = Object.fromEntries(new FormData(form));
+      const submitted = new Date(data.submitted_at);
+      if (!Number.isFinite(submitted.getTime())) throw invalidDate(date.dataset.dateError);
+      if (submitted > Date.now()) throw invalidDate(date.dataset.futureError);
+      data.submitted_at = submitted.toISOString();
+      try {
+        await api(`/api/catalog/packages/${form.dataset.package}/submit`, data);
+      } catch (error) {
+        if (error.field !== 'submitted_at') throw error;
+        throw invalidDate(error.code === 'future_delivery' ? date.dataset.futureError : date.dataset.dateError);
+      }
+      location.reload();
+    });
+  });
   document.querySelectorAll('.state-form').forEach(form => action(form, async () => { const data = Object.fromEntries(new FormData(form)); data.actual_date ||= null; await api(`/api/catalog/releases/${form.dataset.release}/state`, data); location.reload(); }));
   // Poll status and reload automatically once a job finishes: the author
   // asked for this explicitly, "ci sono cose che vanno fatte in automatico"
@@ -1813,11 +2097,11 @@
           }
         });
         if (!active.length) {
-          show('Lavorazione terminata, aggiorno…');
           location.reload();
           return;
         }
-        show(active.map(j => j.phase).join(' · '));
+        const phases = active.filter(job => job.kind !== 'cover_adapt').map(job => job.phase);
+        if (phases.length) show(phases.join(' · '));
       } catch (error) { show(error.message, true); }
       setTimeout(poll, Math.min(10000, 2000 + ++attempt * 1000));
     }
@@ -1846,7 +2130,8 @@
     const canvas = panel.querySelector('[data-spectrum-canvas]');
     const bands = panel.querySelector('[data-spectrum-bands]');
     const status = panel.querySelector('[data-spectrum-status]');
-    const compare = panel.querySelector('[data-spectrum-compare]');
+    const referenceId = panel.dataset.spectrumReference;
+    const isMaster = panel.dataset.spectrumRole === "master";
     let profile = null, reference = null, pending = false;
     const load = id => api(`/api/catalog/media/${id}/spectrum`, undefined, 'GET');
     const label = hz => hz >= 1000 ? `${(hz / 1000).toFixed(hz % 1000 ? 1 : 0)}k` : String(Math.round(hz));
@@ -1912,8 +2197,8 @@
       if (other) trace(other, '#94a3b8', true);
       trace(points, '#7c83ff', false);
       if (other) {
-        context.fillStyle = '#7c83ff'; context.fillText('questa versione', 48, 16);
-        context.fillStyle = '#94a3b8'; context.fillText('riferimento', 150, 16);
+        context.fillStyle = '#7c83ff'; context.fillText(isMaster ? 'Master' : 'Originale', 48, 16);
+        context.fillStyle = '#94a3b8'; context.fillText(isMaster ? 'Originale' : 'Master', 125, 16);
       }
     };
     const render = () => {
@@ -1942,37 +2227,25 @@
       bands.hidden = false;
       drawSpectrum();
     };
-    const loadReference = async () => {
-      const id = compare?.value;
-      if (!id) { reference = null; return; }
-      try {
-        reference = await load(id);
-      } catch (error) {
-        // Un riferimento non misurabile non deve togliere il profilo gia'
-        // ottenuto: si perde il confronto, non la misura.
-        reference = null;
-        status.textContent = `${status.textContent} · riferimento non misurabile`;
-      }
-    };
     const refresh = async () => {
       if (pending) return;
       pending = true;
       try {
         if (!profile) profile = await load(panel.dataset.spectrum);
         render();
-        await loadReference();
-        render();
+        if (referenceId) {
+          try {
+            reference = await load(referenceId);
+            render();
+          } catch {
+            status.textContent += ' · riferimento non misurabile';
+          }
+        }
       } catch (error) {
         status.textContent = error.message;
       } finally { pending = false; }
     };
     whenVisible(panel, () => { if (profile) drawSpectrum(); else refresh(); });
-    compare?.addEventListener('change', () => {
-      if (!profile) { refresh(); return; }
-      reference = null;
-      render();
-      loadReference().then(render);
-    });
     window.addEventListener('resize', () => { if (canvas?.clientWidth) drawSpectrum(); });
   });
 

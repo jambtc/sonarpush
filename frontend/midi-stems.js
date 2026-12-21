@@ -39,7 +39,7 @@ export function initMidiStems(root = document) {
     const status = row.querySelector('[data-waveform-status]')
     let peaks = null
     let duration = 0
-    let pendingSwitch = null
+    let pendingTime = null
     let loading = false
     const draw = () => drawStemWaveform(canvas, peaks, duration ? audio.currentTime / duration : 0)
     async function loadWaveform() {
@@ -54,7 +54,7 @@ export function initMidiStems(root = document) {
         draw()
         // No per-stem normalization: a weak or empty stem stays visually weak.
         const peak = peaks.flat().reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0)
-        status.textContent = `Picco ${(peak * 100).toFixed(1)}% · clicca sulla forma d’onda per ascoltare da quel punto`
+        status.textContent = `Picco ${(peak * 100).toFixed(1)}%`
       } catch (error) { status.textContent = error.message }
     }
     if (window.IntersectionObserver) {
@@ -74,26 +74,16 @@ export function initMidiStems(root = document) {
       const time = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * duration
       if (audio.readyState >= 1) audio.currentTime = time
       else {
-        pendingSwitch = { time, playing: false }
+        pendingTime = time
         audio.load()
       }
       draw()
     })
     audio.addEventListener('loadedmetadata', () => {
-      if (!pendingSwitch) return
-      audio.currentTime = Math.min(pendingSwitch.time, Math.max(0, audio.duration - .01))
-      const playing = pendingSwitch.playing
-      pendingSwitch = null
-      if (playing) audio.play()?.catch(() => {})
+      if (pendingTime === null) return
+      audio.currentTime = Math.min(pendingTime, Math.max(0, audio.duration - .01))
+      pendingTime = null
       draw()
     })
-    row.querySelectorAll('[data-midi-source]').forEach(button => button.addEventListener('click', () => {
-      if (button.getAttribute('aria-pressed') === 'true') return
-      pendingSwitch = { time: pendingSwitch?.time ?? audio.currentTime, playing: pendingSwitch?.playing ?? !audio.paused }
-      audio.pause()
-      audio.src = button.dataset.midiSource
-      row.querySelectorAll('[data-midi-source]').forEach(other => other.setAttribute('aria-pressed', String(other === button)))
-      audio.load()
-    }))
   })
 }

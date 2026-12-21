@@ -81,6 +81,25 @@ def test_deep_analysis_detects_dominant_piano(tmp_path, monkeypatch):
     assert [item["role"] for item in result["detected"]] == ["piano"]
 
 
+def test_style_reuses_stem_profile_without_running_demucs(tmp_path, monkeypatch):
+    def unexpected_separation(*args, **kwargs):
+        pytest.fail("Style repeated instrument separation")
+
+    monkeypatch.setattr(music_analysis, "_instrumentation", unexpected_separation)
+    paths = {}
+    for role in stems.STEM_NAMES:
+        path = tmp_path / f"{role}.wav"
+        paths[role] = path
+        sf.write(path, np.full(80000, 0.6 if role == "piano" else 0.001), 8000)
+    profile = music_analysis.stem_profile(paths, 10)
+    result = music_analysis.analyze(
+        _rhythmic_c_major(tmp_path / "master.wav"), stem_profile=profile
+    )
+    assert result["tempo"]["bpm"] == pytest.approx(100, abs=5)
+    assert "Solo piano performance" in music_analysis.prompt_for(result)
+    assert "[piano introduces" in result["lyrics_prompt"]
+
+
 def detailed_analysis() -> dict:
     return {
         "atmosphere": {
@@ -175,6 +194,12 @@ def test_prompt_api_validates_csrf_and_escapes_rendered_text(
     assert "&lt;script&gt;" in page.text
     assert 'data-section="audio-style"' in page.text
     assert 'id="tab-style"' not in page.text
+    panel = page.text.split('id="audio-style"', 1)[1].split("</section>", 1)[0]
+    assert "Analisi locale del master attivo" not in panel
+    assert "data-music-analyze" not in panel
+    for key in ("prompt", "lyrics"):
+        assert f'data-music-copy="{key}"' in panel
+        assert f'/music-style/{key}.txt" download aria-label="Scarica {key}"' in panel
     prompt_download = logged_client.get(
         f"/api/catalog/tracks/{track.id}/music-style/prompt.txt"
     )

@@ -149,6 +149,20 @@ def test_the_command_appears_only_when_it_can(
     assert f'data-media-role="canvas" data-media-id="{bad.id}"' not in page
 
 
+def test_canvas_card_keeps_warning_short(
+    logged_client, db_session, user, track, archive_env
+):
+    media = _store(
+        db_session, user, track, _mp4(archive_env / "15s.mp4", seconds=15), role="canvas"
+    )
+    page = logged_client.get(f"/brani/{track.id}").text
+    assert media.technical["canvas_warning"]
+    assert "Da adattare" in page
+    panel = page.split('id="video-files"')[1].split("</section>")[0]
+    assert "Carica questa versione da Spotify" not in panel
+    assert "Non è un Canvas" not in page
+
+
 def test_the_tab_says_what_is_missing(logged_client, track):
     assert "Manca il Canvas per la consegna" in logged_client.get(
         f"/brani/{track.id}"

@@ -122,7 +122,10 @@ def test_the_install_entry_starts_hidden(page):
 
 def test_safari_gets_instructions_instead_of_a_prompt(page):
     """Non espone l'evento: dire come si fa e' l'unica cosa possibile."""
-    assert "Aggiungi a schermata Home" in page
+    assert 'id="pwa-install-help"' in page
+    assert "Aggiungi alla schermata Home" in page
+    assert "Modifica azioni" in page
+    assert "Apri come app web" in page
 
 
 def test_the_script_is_loaded_once(page):

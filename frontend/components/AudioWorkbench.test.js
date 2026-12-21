@@ -20,6 +20,7 @@ describe('AudioWorkbench', () => {
     expect(wrapper.text()).toContain('Master equalizzato · v2')
     expect(wrapper.text()).toContain("Forma d'onda live")
     expect(wrapper.text()).toContain('Spettro live')
+    expect(wrapper.find('.eq-curve').element.closest('details')).toBeNull()
     expect(wrapper.find('.eq-curve polyline').attributes('points')).toBe('50,20')
     await wrapper.find('.button-primary').trigger('click')
     expect(fetch).toHaveBeenCalledWith('/api/catalog/media/1/eq-master', expect.objectContaining({
@@ -61,48 +62,28 @@ describe('AudioWorkbench', () => {
     return { drawing, analysers, captured, resume }
   }
 
-  it('plain listening never hands the audio to Web Audio', async () => {
-    // Un elemento agganciato a Web Audio non si sgancia piu', e su iPhone il
-    // contesto si sospende a schermo spento: ascoltare soltanto non deve
-    // agganciare niente, altrimenti la musica si ferma col telefono in tasca.
-    const { captured } = webAudio()
-    const wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio, bands, enabled: true } })
-    const [original, mastered] = wrapper.findAll('audio')
-    await original.trigger('play')
-    await mastered.trigger('play')
-    await flushPromises()
-    expect(captured).toEqual([])
-    expect(wrapper.find('.audio-visualizer').isVisible()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('draws waveform and spectrum once live visuals are switched on', async () => {
+  it('keeps both graphs visible and analyses the version playing without a toggle', async () => {
     const { drawing, analysers, captured } = webAudio()
     const wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio, bands, enabled: true } })
-    await wrapper.find('.live-visuals-toggle input').setValue(true)
+    expect(wrapper.find('.audio-visualizer').isVisible()).toBe(true)
+    expect(wrapper.find('.live-visuals-toggle').exists()).toBe(false)
+    expect(captured).toEqual([])
+    const [original, mastered] = wrapper.findAll('audio')
+    await original.trigger('play')
     await flushPromises()
-    expect(captured).toEqual([wrapper.findAll('audio')[0].element])
+    expect(captured).toEqual([original.element])
     expect(analysers[0].getByteTimeDomainData).toHaveBeenCalled()
     expect(analysers[0].getByteFrequencyData).toHaveBeenCalled()
     expect(drawing.stroke).toHaveBeenCalled()
     expect(drawing.fillRect).toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('live EQ hooks the original only: the produced master stays plain', async () => {
-    // La domanda dell'autore: dopo aver usato l'EQ live e creato il master,
-    // quel master si puo' ascoltare a schermo spento? Si', se resta un
-    // elemento audio semplice.
-    const { captured } = webAudio()
-    const wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio, bands, enabled: true } })
-    const live = wrapper.findAll('.ab-choice').find((button) => button.text() === 'EQ live')
-    await live.trigger('click')
+    Object.defineProperty(mastered.element, 'readyState', { value: 1 })
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    await wrapper.findAll('.ab-choice').at(-1).trigger('click')
     await flushPromises()
-    const [original, mastered] = wrapper.findAll('audio')
-    expect(captured).toEqual([original.element])
     await mastered.trigger('play')
     await flushPromises()
-    expect(captured).not.toContain(mastered.element)
+    expect(captured).toEqual([original.element, mastered.element])
+    expect(analysers[1].getByteFrequencyData).toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -143,8 +124,13 @@ describe('AudioWorkbench', () => {
     const reload = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ reload })
     const wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio, bands, enabled: true } })
+    const master = wrapper.findAll('audio')[1].element
+    Object.defineProperty(master, 'readyState', { value: 1 })
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    await wrapper.findAll('.ab-choice').at(-1).trigger('click')
+    await flushPromises()
     const activate = wrapper.findAll('.audio-actions button').find(
-      (button) => button.text() === 'Rendi attivo per la consegna',
+      (button) => button.text().includes('Conferma questo master'),
     )
     expect(activate).toBeTruthy()
     await activate.trigger('click')
@@ -157,11 +143,11 @@ describe('AudioWorkbench', () => {
   })
 
   it('says nothing to activate when the master is already the delivered one', () => {
-    const selected = { ...studio, mastered: { ...studio.mastered, selected_master: true } }
+    const selected = { ...studio, original: { ...studio.original, selected_master: true, technical: { confirmed_master_id: 1 } } }
     const wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio: selected, bands, enabled: true } })
     const labels = wrapper.findAll('.audio-actions button').map((b) => b.text())
-    expect(labels).not.toContain('Rendi attivo per la consegna')
-    expect(wrapper.find('.audio-actions .state').text()).toBe('Attivo per la consegna')
+    expect(labels.join(' ')).not.toContain('Conferma questo master')
+    expect(wrapper.find('.audio-actions .state').text()).toBe('Master confermato · v1')
   })
 
   it('resets every band to zero', async () => {

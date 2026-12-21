@@ -6,7 +6,7 @@
   if (!root) return;
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const message = document.querySelector('#artist-message');
-  const platforms = ['spotify', 'apple_music', 'youtube_music', 'amazon_music', 'deezer', 'tidal', 'website'];
+
 
   function show(text, error = false) {
     message.textContent = text;
@@ -31,7 +31,7 @@
     return {
       name: data.get('name'),
       existing_on_stores: existing === '' ? null : existing === 'true',
-      links: Object.fromEntries(platforms.map(platform => [platform, data.get(`link_${platform}`)])),
+      links: Object.fromEntries([...data].filter(([key]) => key.startsWith('link_')).map(([key, value]) => [key.slice(5), value])),
       notes: data.get('notes'),
     };
   }

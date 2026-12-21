@@ -1,7 +1,6 @@
 """Bulk archive deletion requires typed consent; isolated temporary files only."""
 
 import io
-import re
 import wave
 
 import pytest
@@ -95,13 +94,9 @@ def test_delete_command_only_in_last_audio_subsection(logged_client, archived_fi
     media, _ = archived_file
     html = logged_client.get(f"/brani/{media.track_id}").text
     assert html.count('id="delete-archive"') == 1
-    # Ultima voce dell'indice dell'audio. Style e gli altri materiali hanno un
-    # tab proprio (SIP-0081): l'eliminazione resta qui perche' cancella anche
-    # originali e master.
-    audio_index = html.split('data-section-index="audio"', 1)[1].split("</div>", 1)[0]
-    sections = re.findall(r'data-section="([\w-]+)"', audio_index)
-    assert sections[-1] == "audio-delete", sections
-    panel = html.split('id="audio-delete"')[1].split("</section>")[0]
+    audio = html.split('id="file"', 1)[1].split('id="materiali"', 1)[0]
+    assert audio.index('id="audio-master"') < audio.index('<details id="audio-delete">')
+    panel = audio.split('id="audio-delete"')[1].split("</details>")[0]
     assert 'id="delete-archive"' in panel and "ELIMINA" in panel
 
 

@@ -160,6 +160,15 @@ def test_mobile_navigation_uses_icon_buttons_not_a_dropdown(logged_client, db_se
 
     desktop_ids = re.findall(r'data-tab="([^" ]+)"', page)
     mobile_ids = re.findall(r'data-mobile-tab="([^" ]+)"', mobile)
+    assert "Immagini e copertina" in page and "Pubblicazione" in page
+    assert 'data-goto-tab="copertina"' in page
+    assert 'id="copertina"' in page.split('<section id="foto"', 1)[1]
+    assert 'Creare una release' not in page.split('class="track-phase"', 1)[1].split(
+        '</div>', 1
+    )[0]
+    assert "<h1>Navigazione mobile</h1>" in page
+    assert "Dati del brano" in page and "Autori e diritti" in page
+    assert "app-topbar" not in page
     assert mobile_ids == desktop_ids
     assert mobile.count("<svg") == len(mobile_ids)
     assert (
@@ -169,14 +178,14 @@ def test_mobile_navigation_uses_icon_buttons_not_a_dropdown(logged_client, db_se
     )
     assert 'data-mobile-tab="foto"' in mobile
     assert desktop_ids == [
-        "dati", "diritti", "documentazione", "file", "foto", "copertina",
+        "dati", "diritti", "documentazione", "file", "foto",
         "video", "materiali", "release", "identificativi", "promozione", "concludi",
     ]
     menu = page.split('<dialog id="section-list"', 1)[1].split("</dialog>", 1)[0]
     assert re.findall(r'data-goto-tab="([^"]+)"', menu) == desktop_ids
     assert page.count('aria-controls="section-list"') == 2
     for source, target in [
-        ("foto", "video"), ("copertina", "video"), ("video", "materiali"),
+        ("foto", "video"), ("video", "materiali"),
         ("materiali", "release"),
     ]:
         start = f'<section id="{source}" class="panel dossier-panel"'

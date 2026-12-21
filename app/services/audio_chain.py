@@ -124,6 +124,11 @@ def _master(
         return _step(MASTER, "blocked", "The analysis has to be ready first.")
     if _running(jobs, PRODUCING_KINDS, active["id"]):
         return _step(MASTER, "running", "Creating a new version: wait for it to finish.")
+    if active.get("technical", {}).get("confirmed_master_id") == active["id"]:
+        return _step(
+            MASTER, "done", "Version {version} confirmed for delivery.",
+            version=f"v{active['version']}",
+        )
     pending = _candidates(masters, active)
     if pending:
         newest = max(pending, key=lambda row: row["version"])

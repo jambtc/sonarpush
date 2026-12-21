@@ -873,7 +873,7 @@ select.mini { padding: .3rem .4rem; font-size: .82rem; max-width: 160px; }
 .publish-item strong { font-size: .85rem; }
 .publish-item .sub { font-size: .78rem; }
 .promo-video-builder { display: grid; gap: 16px; margin-top: 14px; }
-.promo-video-step, .promo-video-result { display: grid; gap: 10px; padding: 16px; background: var(--surface-0); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
+.promo-video-step { display: grid; gap: 10px; padding: 16px; background: var(--surface-0); border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
 .promo-video-step > strong { color: var(--text); }
 .promo-video-step audio, .promo-waveform { width: 100%; }
 .promo-waveform { display: block; height: 150px; border-radius: var(--radius-sm); background: #111521; }
@@ -886,8 +886,6 @@ select.mini { padding: .3rem .4rem; font-size: .82rem; max-width: 160px; }
 .spectrum-panel h4, .peak-panel h4 { margin: 0 0 var(--space-2, 8px); }
 .spectrum-panel canvas { display: block; width: 100%; max-width: 100%; height: 190px; margin: var(--space-2, 8px) 0; border-radius: var(--radius-sm); background: #111521; }
 .spectrum-panel .metric-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
-.spectrum-compare { display: inline-flex; align-items: center; gap: 8px; margin-bottom: var(--space-2, 8px); color: var(--muted); font-size: .84rem; }
-.spectrum-compare select { max-width: 320px; }
 /* Un calo marcato rispetto al riferimento e' l'unica cosa che vale un colore:
    il resto e' informazione, non un allarme. */
 .spectrum-panel .spectrum-loss { color: var(--danger); }
@@ -929,13 +927,6 @@ select.mini { padding: .3rem .4rem; font-size: .82rem; max-width: 160px; }
 .promo-preview-cta { margin-top: auto; width: 78%; padding: 10px 6px; box-sizing: border-box; border-radius: 9px; background: linear-gradient(135deg, var(--promo-gradient-start), var(--promo-gradient-end)); font-size: .78rem; font-weight: 800; letter-spacing: .04em; }
 @keyframes promo-beat { 50% { padding: 7px; transform: scale(1.012); } }
 @keyframes promo-spectrum { to { transform: scaleY(.35); opacity: .72; } }
-.promo-video-result { min-height: 360px; align-content: center; }
-.promo-video-result video { width: min(100%, 360px); max-height: 640px; justify-self: center; border-radius: var(--radius-md); background: #080a0f; }
-.promo-video-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; margin-top: 10px; }
-.promo-video-gallery article { display: grid; gap: 6px; min-width: 0; }
-.promo-video-thumb { padding: 0; overflow: hidden; aspect-ratio: 9 / 16; border: 2px solid transparent; border-radius: 10px; background: #050505; cursor: pointer; }
-.promo-video-thumb:hover, .promo-video-thumb:focus-visible { border-color: var(--brand); }
-.promo-video-thumb video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 0; pointer-events: none; }
 .section-index { display: flex; flex-wrap: wrap; gap: .5rem; margin: .2rem 0 1rem; }
 .section-index button { padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: transparent; font: inherit; font-size: .82rem; cursor: pointer; }
 .section-index button:hover { color: var(--text); border-color: var(--text); }
@@ -1033,10 +1024,6 @@ select.mini { padding: .3rem .4rem; font-size: .82rem; max-width: 160px; }
 .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .cover-preview { width: 320px; max-width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--bg); margin: .6rem 0; }
 .cover-preview img { width: 100%; height: 100%; object-fit: cover; }
-.cover-editor { margin-top: .8rem; }
-.cover-editor-stage { width: min(560px, 100%); aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.cover-editor-stage img { width: 100%; height: 100%; object-fit: cover; transition: transform .12s ease, object-position .12s ease; }
-.cover-editor .control-muted { opacity: .45; }
 .photo-meta { display: grid; gap: .4rem; }
 .photo-meta label { display: grid; gap: .2rem; font-size: .78rem; color: var(--muted); }
 

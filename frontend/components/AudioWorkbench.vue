@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import antihissWorkletUrl from '../audio/antihiss-worklet.js?worker&url'
 
 const props = defineProps({
@@ -24,18 +24,16 @@ const masteredAudio = ref(null)
 const waveformCanvas = ref(null)
 const spectrumCanvas = ref(null)
 const mode = ref('original')
+const switching = ref(false)
+const listening = computed(() => mode.value === 'mastered' ? studio.value.mastered : studio.value.original)
+const confirmed = computed(() => listening.value.selected_master &&
+  listening.value.technical?.confirmed_master_id === listening.value.id)
 const gains = reactive(Object.fromEntries(props.bands.map((band) => [band.key, 0])))
 const status = ref('In ascolto: originale')
 const busy = ref(false)
 const masterProgress = ref(0)
 const denoise = ref(false)
 const denoiseBusy = ref(false)
-// Spettro e forma d'onda live passano il suono dentro Web Audio, e un
-// elemento audio agganciato a Web Audio non si sgancia piu'. Su iPhone il
-// contesto Web Audio si sospende a schermo spento, quindi l'ascolto si
-// fermava anche quando si stava solo ascoltando. L'aggancio ora avviene solo
-// quando serve davvero: visualizzatori accesi, EQ live o antifruscio.
-const liveVisuals = ref(false)
 let denoiseNode
 let masteredSource
 let originalSource
@@ -146,11 +144,6 @@ async function setupMastered() {
 
 function currentPlayer() {
   return mode.value === 'mastered' ? masteredAudio.value : originalAudio.value
-}
-
-function captured(player) {
-  return (player === originalAudio.value && Boolean(originalSource))
-    || (player === masteredAudio.value && Boolean(masteredSource))
 }
 
 async function toggleDenoise(event) {
@@ -288,35 +281,18 @@ function updateSession(playing) {
   } catch (_) { /* schermata di blocco non disponibile: l'ascolto non cambia */ }
 }
 
-async function onPlay(event) {
+async function onPlay() {
+  if (playButton) playButton.textContent = 'Ⅱ Pausa'
   updateSession(true)
   try {
-    // Un elemento gia' agganciato suona solo se il contesto e' attivo: dopo
-    // lo schermo spento iOS lo lascia sospeso, e senza ripresa sarebbe muto.
-    if (captured(event.target)) await context.resume()
-    if (liveVisuals.value) await attachVisuals()
+    await attachVisuals()
   } catch (error) { status.value = error.message || 'Visualizzatore audio non disponibile.' }
 }
 
 function onPause() {
+  if (playButton && currentPlayer()?.paused) playButton.textContent = '▶ Ascolta'
   updateSession(false)
-  if (liveVisuals.value) drawVisuals()
-}
-
-async function toggleVisuals(event) {
-  liveVisuals.value = event.target.checked
-  if (!liveVisuals.value) {
-    if (animationFrame) window.cancelAnimationFrame(animationFrame)
-    animationFrame = undefined
-    return
-  }
-  try {
-    await attachVisuals()
-  } catch (error) {
-    liveVisuals.value = false
-    event.target.checked = false
-    status.value = error.message || 'Visualizzatore audio non disponibile.'
-  }
+  if (originalAnalyser || masteredAnalyser) drawVisuals()
 }
 
 function bindSessionActions() {
@@ -356,6 +332,8 @@ async function switchElement(from, to) {
 }
 
 async function choose(nextMode) {
+  if (switching.value) return
+  switching.value = true
   try {
     if (nextMode === 'mastered' && masteredAudio.value) {
       await switchElement(originalAudio.value, masteredAudio.value)
@@ -369,8 +347,12 @@ async function choose(nextMode) {
     }
     mode.value = nextMode
     status.value = `In ascolto: ${nextMode === 'live' ? 'EQ live' : nextMode === 'mastered' ? masteredLabel.value : 'originale'}`
-    if (liveVisuals.value) await attachVisuals()
-  } catch (error) { status.value = error.message || 'Cambio ascolto non riuscito.' }
+    if (!currentPlayer().paused || nextMode === 'live') await attachVisuals()
+    if (!currentPlayer().paused) {
+      updateSession(true)
+      if (playButton) playButton.textContent = 'Ⅱ Pausa'
+    }
+  } catch (error) { status.value = error.message || 'Cambio ascolto non riuscito.' } finally { switching.value = false }
 }
 
 function resetBands() {
@@ -441,14 +423,14 @@ async function savePreset() {
 }
 
 async function activateMaster() {
-  // Il master equalizzato nasce come versione in piu': diventa quello
-  // consegnato solo se lo chiedi, da qui invece che dall'elenco dei file.
-  const question = 'Usare questa versione master per nuovi video e pacchetti di distribuzione? I pacchetti già approvati restano invariati.'
+  if (mode.value === 'live' || busy.value) return
+  const version = listening.value
+  const question = `Confermi la versione v${version.version} per i nuovi video e pacchetti? I pacchetti già approvati restano invariati.`
   const agreed = window.sonarpushConfirm ? await window.sonarpushConfirm(question) : window.confirm(question)
   if (!agreed) return
   busy.value = true
   try {
-    await api(`/api/catalog/media/${studio.value.mastered.id}/select-master`, { confirm: true })
+    await api(`/api/catalog/media/${version.id}/select-master`, { confirm: true })
     status.value = 'Master attivo. Ricarico la scheda.'
     window.location.reload()
   } catch (error) { status.value = error.message } finally { busy.value = false }
@@ -482,7 +464,20 @@ async function pollMaster(jobId) {
   pollTimer = window.setTimeout(() => pollMaster(jobId), 2000)
 }
 
+let playButton
+async function startStudio() {
+  const player = currentPlayer()
+  if (!player.paused) return player.pause()
+  try { await player.play() } catch (error) { status.value = error.message }
+}
+
+onMounted(() => {
+  playButton = document.querySelector('[data-studio-play]')
+  playButton?.addEventListener('click', startStudio)
+})
+
 onBeforeUnmount(() => {
+  playButton?.removeEventListener('click', startStudio)
   const session = navigator.mediaSession
   if (session?.setActionHandler) {
     ['play', 'pause'].forEach((action) => {
@@ -499,9 +494,17 @@ onBeforeUnmount(() => {
 <template>
   <article class="audio-workbench">
 
-    <header class="audio-workbench-head"><div><p class="eyebrow">Studio audio</p><h3>Originale ed equalizzatore live</h3><p>Regola mentre ascolti. Il file originale non viene modificato.</p></div><div class="lufs-chip"><small>Originale</small><strong>{{ lufs(studio.original) }}</strong></div></header>
+    <div class="ab-choices" role="group" aria-label="Versione da ascoltare">
+      <button type="button" class="ab-choice" :class="{ active: mode === 'original' }" :aria-pressed="mode === 'original'" @click="choose('original')">Originale · v{{ studio.original.version }} · {{ lufs(studio.original) }}</button>
+      <button v-if="enabled" type="button" class="ab-choice" :class="{ active: mode === 'live' }" :aria-pressed="mode === 'live'" @click="choose('live')">EQ live</button>
+      <button v-if="studio.mastered" type="button" class="ab-choice" :class="{ active: mode === 'mastered' }" :aria-pressed="mode === 'mastered'" @click="choose('mastered')">{{ masteredLabel }} · v{{ studio.mastered.version }} · {{ lufs(studio.mastered) }}</button>
+    </div>
+    <section class="audio-visualizer" aria-label="Analisi visuale del segnale in ascolto">
+      <div><span>Forma d'onda live</span><canvas ref="waveformCanvas" data-height="76" width="900" height="76">Forma d'onda del segnale audio.</canvas></div>
+      <div><span>Spettro live</span><canvas ref="spectrumCanvas" data-height="112" width="900" height="112">Spettro delle frequenze audio.</canvas><div class="spectrum-scale" aria-hidden="true"><span>60 Hz</span><span>250 Hz</span><span>1 kHz</span><span>4 kHz</span><span>16 kHz</span></div></div>
+    </section>
     <section v-if="enabled" class="live-eq" aria-labelledby="live-eq-title">
-      <div class="live-eq-toolbar"><button type="button" class="ghost" @click="choose('original')">Ascolta originale</button><button type="button" class="ghost" @click="resetBands">Riporta a zero</button></div>
+      <div class="live-eq-toolbar"><strong>Regolazioni · anteprima in tempo reale</strong><button type="button" class="ghost" @click="choose('original')">Ascolta originale</button><button type="button" class="ghost" @click="resetBands">Riporta a zero</button></div>
       <div class="eq-curve" aria-label="Curva di equalizzazione impostata"><span>Curva EQ</span><svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Guadagno delle dieci bande da meno dodici a più dodici decibel"><line x1="0" y1="20" x2="100" y2="20"/><polyline :points="eqCurvePoints"/></svg></div>
       <div class="eq-rack">
         <div class="eq-scale" aria-hidden="true"><span>+12</span><span>+6</span><span>0</span><span>&minus;6</span><span>&minus;12</span></div>
@@ -510,7 +513,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <label class="antihiss-toggle"><input type="checkbox" :checked="denoise" :disabled="denoiseBusy" @change="toggleDenoise($event)"><span>Antifruscio live · leggero</span></label>
-      <p class="sub">Se attivo, riduce il fruscio anche nel master generato.</p>
+
       <div class="eq-presets">
         <label><span>Le mie regolazioni</span>
           <select v-model="chosenPreset" :disabled="!presets.length" @change="applyPreset(chosenPreset)">
@@ -521,34 +524,28 @@ onBeforeUnmount(() => {
         <label><span>Salva questa con il nome</span>
           <input v-model="presetName" maxlength="80" placeholder="Es. il mio scuro" @keydown.enter.prevent="savePreset">
         </label>
-        <button type="button" class="ghost" :disabled="busy" @click="savePreset">Salva</button>
+        <button type="button" class="ghost" :disabled="busy" @click="savePreset">Salva equalizzazione</button>
       </div>
-      <p class="sub">Anteprima Web Audio immediata: fa sentire solo l'equalizzazione. Il file finale viene renderizzato con FFmpeg e normalizzato al profilo configurato, quindi non suona identico a questa anteprima.</p>
     </section>
-    <dl v-if="studio.original.loudness" class="audio-metrics"><div><dt>Integrato</dt><dd>{{ studio.original.loudness.integrated_lufs.toFixed(2) }} LUFS</dd></div><div><dt>True peak</dt><dd>{{ studio.original.loudness.true_peak_dbtp.toFixed(2) }} dBTP</dd></div><div><dt>LRA</dt><dd>{{ studio.original.loudness.lra_lu.toFixed(2) }} LU</dd></div><div><dt>Target</dt><dd>{{ studio.original.loudness.target_lufs }} LUFS</dd></div></dl>
-    <p v-else class="notice">Analisi LUFS non ancora disponibile per l'originale.</p>
-    <p class="now-playing" role="status" aria-live="polite"><span class="now-playing-dot" aria-hidden="true"></span><strong>{{ nowPlaying.name }}</strong><span>v{{ nowPlaying.version }}</span><span>{{ nowPlaying.lufs }}</span><span class="now-playing-origin">{{ nowPlaying.origin }}</span></p>
-    <div class="ab-choices" role="group" aria-label="Versione da ascoltare">
-      <button type="button" class="ab-choice" :class="{ active: mode === 'original' }" :aria-pressed="mode === 'original'" @click="choose('original')">Originale · v{{ studio.original.version }}</button>
-      <button v-if="enabled" type="button" class="ab-choice" :class="{ active: mode === 'live' }" :aria-pressed="mode === 'live'" @click="choose('live')">EQ live</button>
-      <button v-if="studio.mastered" type="button" class="ab-choice" :class="{ active: mode === 'mastered' }" :aria-pressed="mode === 'mastered'" @click="choose('mastered')">{{ masteredLabel }} · v{{ studio.mastered.version }} · {{ lufs(studio.mastered) }}</button>
-    </div>
     <audio ref="originalAudio" controls preload="metadata" :src="mediaUrl(studio.original)" :hidden="mode === 'mastered'" @play="onPlay" @pause="onPause" @seeking="resetDenoiseStream">Il browser non supporta l'ascolto audio.</audio>
     <audio v-if="studio.mastered" ref="masteredAudio" controls preload="metadata" :src="mediaUrl(studio.mastered)" :hidden="mode !== 'mastered'" @play="onPlay" @pause="onPause">Il browser non supporta l'ascolto audio.</audio>
-    <label class="antihiss-toggle live-visuals-toggle"><input type="checkbox" :checked="liveVisuals" @change="toggleVisuals($event)"><span>Spettro e forma d'onda live</span></label>
-    <p class="sub">Spettro live, EQ live e antifruscio fanno passare l'ascolto dentro la pagina: a schermo spento si ferma, fino al ricaricamento. Il master creato suona anche a schermo spento, se lo spettro live è spento.</p>
-    <section v-show="liveVisuals" class="audio-visualizer" aria-label="Analisi visuale del segnale in ascolto">
-      <div><span>Forma d'onda live</span><canvas ref="waveformCanvas" data-height="76" width="900" height="76">Forma d'onda del segnale audio.</canvas></div>
-      <div><span>Spettro live</span><canvas ref="spectrumCanvas" data-height="112" width="900" height="112">Spettro delle frequenze audio.</canvas><div class="spectrum-scale" aria-hidden="true"><span>60 Hz</span><span>250 Hz</span><span>1 kHz</span><span>4 kHz</span><span>16 kHz</span></div></div>
-    </section>
     <p class="audio-status" role="status" aria-live="polite">{{ status }}</p>
     <div v-if="masterProgress" class="stem-progress" role="progressbar" aria-label="Avanzamento creazione master" :aria-valuenow="masterProgress" aria-valuemin="0" aria-valuemax="100"><span :style="{ '--progress': `${masterProgress}%` }"></span><strong>{{ masterProgress }}%</strong></div>
     <div class="audio-actions">
       <button v-if="enabled" type="button" class="button button-primary" :disabled="busy || denoiseBusy" @click="saveMaster">{{ busy ? 'Attendi…' : 'Crea master da questa EQ' }}</button>
       <a class="button button-ghost" :href="`/api/catalog/media/${studio.original.id}/download`" :download="studio.original.download_filename">Scarica originale</a>
       <a v-if="studio.mastered" class="button button-ghost" :href="`/api/catalog/media/${studio.mastered.id}/download`" :download="studio.mastered.download_filename">Scarica master</a>
-      <button v-if="studio.mastered && !studio.mastered.selected_master" type="button" class="button" :disabled="busy" @click="activateMaster">Rendi attivo per la consegna</button>
-      <span v-else-if="studio.mastered" class="state state-accepted">Attivo per la consegna</span>
+      <label v-if="studio.mastered" class="version-select">Versione definitiva
+        <select :value="mode" :disabled="switching || busy" @change="choose($event.target.value)">
+          <option value="original">Originale</option>
+          <option value="mastered">Master elaborato</option>
+          <option v-if="mode === 'live'" value="live" disabled>Anteprima EQ</option>
+        </select>
+      </label>
+      <template v-if="mode !== 'live'">
+        <span v-if="confirmed" class="state state-accepted">Master confermato · v{{ listening.version }}</span>
+        <button v-else type="button" class="button button-primary" :disabled="busy || denoiseBusy || switching" @click="activateMaster">Conferma questo master · v{{ listening.version }}</button>
+      </template>
     </div>
   </article>
 </template>

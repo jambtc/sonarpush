@@ -1,0 +1,245 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { initTrackRows } from './track-rows.js'
+
+function row(id, url) {
+  const play = url
+    ? `<button type="button" class="row-play" data-row-play data-play-url="${url}" data-play-title="Song ${id}" data-play-artist="Duo" data-label-play="Listen ${id}" data-label-pause="Pause ${id}"><svg><use href="/static/icons.svg#play"></use></svg></button>`
+    : '<button type="button" class="row-play" disabled></button>'
+  return `<li data-track-row="${id}">${play}<h2><a href="/brani/${id}" data-row-link>Song ${id}</a></h2><details class="row-menu"><summary>more</summary><button type="button">x</button></details></li>`
+}
+
+function page() {
+  document.body.innerHTML = `<main id="homepage">
+    <input type="search" data-list-search>
+    <ol data-track-rows>${row(1, '/a.wav')}${row(2)}${row(3, '/c.wav')}</ol>
+    <aside data-list-player hidden><button data-player-previous></button><button data-player-next></button><strong data-list-player-title></strong><span data-list-player-artist></span><audio data-list-player-audio></audio></aside>
+  </main>`
+  return document.querySelector('#homepage')
+}
+
+function key(target, name) {
+  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+  target.dispatchEvent(event)
+  return event
+}
+
+let api
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function play() {
+    Object.defineProperty(this, 'paused', { value: false, configurable: true })
+    this.dispatchEvent(new Event('play'))
+    return Promise.resolve()
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function pause() {
+    Object.defineProperty(this, 'paused', { value: true, configurable: true })
+    this.dispatchEvent(new Event('pause'))
+  })
+})
+afterEach(() => { api?.destroy(); vi.restoreAllMocks() })
+
+describe('track list rows', () => {
+  it('moves between rows with the arrows and focuses search with slash', () => {
+    const root = page()
+    api = initTrackRows(root)
+    key(document.body, 'ArrowDown')
+    expect(document.activeElement.getAttribute('href')).toBe('/brani/1')
+    key(document.activeElement, 'ArrowDown')
+    expect(document.activeElement.getAttribute('href')).toBe('/brani/2')
+    key(document.activeElement, 'ArrowUp')
+    expect(document.activeElement.getAttribute('href')).toBe('/brani/1')
+    const slash = key(document.activeElement, '/')
+    expect(slash.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(root.querySelector('[data-list-search]'))
+  })
+
+  it('never acts while typing in a field', () => {
+    const root = page()
+    api = initTrackRows(root)
+    const search = root.querySelector('[data-list-search]')
+    search.focus()
+    expect(key(search, '/').defaultPrevented).toBe(false)
+    expect(key(search, 'ArrowDown').defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(search)
+  })
+
+  it('plays the focused row with Space and shows the player with its metadata', () => {
+    const root = page()
+    const mediaSession = { metadata: null, playbackState: 'none' }
+    const win = { navigator: { mediaSession }, MediaMetadata: function MediaMetadata(data) { Object.assign(this, data) } }
+    api = initTrackRows(root, win)
+    const link = root.querySelector('[href="/brani/1"]')
+    link.focus()
+    expect(key(link, ' ').defaultPrevented).toBe(true)
+    const audio = root.querySelector('audio')
+    expect(audio.getAttribute('src')).toBe('/a.wav')
+    expect(root.querySelector('[data-list-player]').hidden).toBe(false)
+    expect(root.querySelector('[data-list-player-title]').textContent).toBe('Song 1')
+    expect(mediaSession.metadata).toMatchObject({ title: 'Song 1', artist: 'Duo' })
+    const button = root.querySelector('[data-track-row="1"] [data-row-play]')
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.getAttribute('aria-label')).toBe('Pause 1')
+    expect(button.querySelector('use').getAttribute('href')).toContain('#pause')
+    key(link, ' ')
+    expect(audio.paused).toBe(true)
+    expect(button.getAttribute('aria-label')).toBe('Listen 1')
+  })
+
+  it('does nothing with Space on a row without a master', () => {
+    const root = page()
+    api = initTrackRows(root)
+    const link = root.querySelector('[href="/brani/2"]')
+    link.focus()
+    expect(key(link, ' ').defaultPrevented).toBe(false)
+    expect(root.querySelector('audio').getAttribute('src')).toBeNull()
+  })
+
+  it('closes the row menu with a click elsewhere or Escape', () => {
+    const root = page()
+    api = initTrackRows(root)
+    const menu = root.querySelector('[data-track-row="1"] details')
+    menu.open = true
+    document.body.click()
+    expect(menu.open).toBe(false)
+    menu.open = true
+    menu.querySelector('button').click()
+    expect(menu.open).toBe(true)
+    key(menu.querySelector('button'), 'Escape')
+    expect(menu.open).toBe(false)
+    expect(document.activeElement).toBe(menu.querySelector('summary'))
+  })
+
+  it('goes on to the next track with a master and stops after the last', () => {
+    const root = page()
+    api = initTrackRows(root)
+    root.querySelector('[data-track-row="1"] [data-row-play]').click()
+    const audio = root.querySelector('audio')
+    audio.dispatchEvent(new Event('ended'))
+    expect(audio.getAttribute('src')).toBe('/c.wav')
+    const calls = HTMLMediaElement.prototype.play.mock.calls.length
+    audio.dispatchEvent(new Event('ended'))
+    expect(HTMLMediaElement.prototype.play.mock.calls.length).toBe(calls)
+  })
+})
+
+it('submits the current filters when changing sort even on an empty page', () => {
+  document.body.innerHTML = '<div id="homepage"><form><select name="ordina"></select></form></div>'
+  const root = document.querySelector('#homepage')
+  const submit = vi.spyOn(root.querySelector('form'), 'requestSubmit').mockImplementation(() => {})
+  initTrackRows(root)
+  root.querySelector('select').dispatchEvent(new Event('change'))
+  expect(submit).toHaveBeenCalledOnce()
+})
+
+it('controls a single playlist with native buttons and lock-screen actions', () => {
+  const root = page()
+  root.id = 'collections-workspace'
+  root.querySelector('ol').setAttribute('data-play-queue', '')
+  root.insertAdjacentHTML('beforeend', `<ol data-play-queue>${row(4, '/other.wav')}</ol>`)
+  const actions = {}
+  const mediaSession = { setActionHandler(name, handler) { actions[name] = handler } }
+  const audioSession = {}
+  api = initTrackRows(root, { navigator: { mediaSession, audioSession } })
+  const audio = root.querySelector('audio')
+  root.querySelector('[data-row-play]').click()
+  expect(audioSession.type).toBe('playback')
+  actions.previoustrack()
+  expect(audio.getAttribute('src')).toBe('/c.wav')
+  actions.nexttrack()
+  expect(audio.getAttribute('src')).toBe('/a.wav')
+  root.querySelector('[data-player-next]').click()
+  expect(audio.getAttribute('src')).toBe('/c.wav')
+  audio.dispatchEvent(new Event('ended'))
+  expect(audio.getAttribute('src')).toBe('/a.wav')
+  actions.pause()
+  expect(audio.paused).toBe(true)
+  actions.play()
+  expect(audio.paused).toBe(false)
+  api.destroy()
+  expect(actions.nexttrack).toBeNull()
+})
+
+it('advances from the last time update in the background without waiting for ended', () => {
+  const root = page()
+  api = initTrackRows(root)
+  const audio = root.querySelector('audio')
+  root.querySelector('[data-row-play]').click()
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  Object.defineProperty(audio, 'duration', { value: 120 })
+  audio.currentTime = 120
+  audio.dispatchEvent(new Event('timeupdate'))
+  audio.dispatchEvent(new Event('ended'))
+  expect(audio.getAttribute('src')).toBe('/c.wav')
+  expect(root.querySelector('[data-player-next]').disabled).toBe(true)
+  root.querySelector('[data-player-previous]').click()
+  expect(audio.getAttribute('src')).toBe('/a.wav')
+})
+
+function backgroundPlayer(collections = false) {
+  const root = page()
+  if (collections) {
+    root.id = 'collections-workspace'
+    root.querySelector('ol').setAttribute('data-play-queue', '')
+  }
+  const actions = {}
+  const mediaSession = { setActionHandler(name, handler) { actions[name] = handler } }
+  const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  api = initTrackRows(root, { navigator: { standalone: true, mediaSession } })
+  const audio = root.querySelector('audio')
+  Object.defineProperty(audio, 'duration', { value: 120 })
+  root.querySelector('[data-row-play]').click()
+  function tick(position) {
+    audio.currentTime = position
+    audio.dispatchEvent(new Event('timeupdate'))
+  }
+  function hide(hidden) {
+    visibility.mockReturnValue(hidden)
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  return { audio, tick, hide, actions }
+}
+
+it('keeps installed iOS playback active through the last sample and advances only on wrap', () => {
+  const { audio, tick, hide } = backgroundPlayer()
+  expect(audio.loop).toBe(false)
+  hide(true)
+  expect(audio.loop).toBe(true)
+  tick(119.98)
+  tick(120)
+  expect(audio.getAttribute('src')).toBe('/a.wav')
+  tick(0.1)
+  expect(audio.getAttribute('src')).toBe('/c.wav')
+  expect(audio.loop).toBe(false)
+  expect(audio.play).toHaveBeenCalledTimes(2)
+})
+
+it('preserves the playlist boundary and disables looping on pause or return to foreground', () => {
+  const { audio, tick, hide, actions } = backgroundPlayer(true)
+  hide(true)
+  actions.nexttrack()
+  tick(119.9)
+  tick(0)
+  expect(audio.getAttribute('src')).toBe('/a.wav')
+  expect(audio.loop).toBe(true)
+  actions.pause()
+  expect(audio.loop).toBe(false)
+  actions.play()
+  expect(audio.loop).toBe(true)
+  hide(false)
+  expect(audio.loop).toBe(false)
+  hide(true)
+  api.destroy()
+  expect(audio.loop).toBe(false)
+})
+
+it('does not interpret a lock-screen seek or manual track change as a loop', () => {
+  const { audio, tick, hide, actions } = backgroundPlayer(true)
+  hide(true)
+  tick(119.9)
+  actions.seekto({ seekTime: 0 })
+  tick(0)
+  expect(audio.getAttribute('src')).toBe('/a.wav')
+  tick(119.9)
+  actions.nexttrack()
+  tick(0)
+  expect(audio.getAttribute('src')).toBe('/c.wav')
+})

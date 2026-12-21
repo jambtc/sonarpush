@@ -3,37 +3,62 @@
     contenitore. Chiesto solo all'apertura del pannello, perche' decodifica
     audio. Non emette verdetti: il livello assoluto dipende dall'organico,
     quindi si legge confrontando file dello stesso brano. -#}
-{% macro spectrum_panel(media, peers=[]) %}
-{%- set others = peers|rejectattr('id', 'equalto', media.id)|selectattr('available')|list -%}
-<section class="spectrum-panel" data-spectrum="{{ media.id }}">
+{% macro spectrum_panel(media, peer, role) %}
+<section class="spectrum-panel" data-spectrum="{{ media.id }}"{% if peer %} data-spectrum-reference="{{ peer.id }}" data-spectrum-role="{{ role }}"{% endif %}>
 <h4>{{ translate('Bandwidth profile of the content') }}</h4>
 <canvas data-spectrum-canvas width="900" height="190" aria-label="{{ translate('Average energy by frequency') }}">{{ translate('Average energy by frequency') }}</canvas>
-{%- if others %}
-{#- Il confronto che rende utile la misura e' con la sorgente dello stesso
-    brano: preselezionata quando la versione dichiara da dove nasce. -#}
-<label class="spectrum-compare">{{ translate('Compare with') }}
-<select data-spectrum-compare>
-<option value="">{{ translate('no reference') }}</option>
-{% for other in others %}<option value="{{ other.id }}"{% if media.source_media_id == other.id %} selected{% endif %}>v{{ other.version }} · {{ other.filename }}</option>{% endfor %}
-</select></label>
-{%- endif %}
 <dl class="metric-grid" data-spectrum-bands hidden></dl>
 <p class="sub" data-spectrum-status>{{ translate('Measuring bandwidth…') }}</p>
-<p class="sub">{{ translate('This measures the signal, not the declared container. Compare files of the same track: the absolute level depends on the instrumentation, so a solo piano reads lower than a full ensemble without being worse. It does not predict lossless playback.') }}</p>
 </section>{% endmacro %}
 {% block title %}{{ track.title }} · sonarpush{% endblock %}
 {% block body_class %}dossier-page{% endblock %}
-{% block eyebrow %}Scheda brano #{{ track.id }}{% endblock %}
-{% block page_title %}{{ track.title }}{% endblock %}
-{% block page_subtitle %}Dalla preparazione alla pubblicazione{% endblock %}
-{% block page_actions %}<a class="button button-primary" href="#promozione"><svg><use href="/static/icons.svg#spark"></use></svg>Promozione</a><span class="playlist-host"><button type="button" class="button button-ghost" data-playlist-menu="{{ track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ track.title }}"><svg><use href="/static/icons.svg#list"></use></svg>Aggiungi alla playlist</button></span>{% endblock %}
+{% block page_header %}{% endblock %}
+{% block bar_tools %}
+<button type="button" class="track-tools" popovertarget="track-actions" aria-label="Azioni brano e account"><span>{{ user.email }}</span> ▾</button>
+<div id="track-actions" popover>
+  <div data-vue-island="command-palette"></div>
+  <span class="playlist-host"><button type="button" class="button button-ghost" data-playlist-menu="{{ track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ track.title }}"><svg><use href="/static/icons.svg#list"></use></svg>Aggiungi alla playlist</button></span>
+  {{ super() }}
+</div>
+{% endblock %}
+{% macro generate_audio_icon() %}
+<svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 17V6l8-2v5M9 10l5-1.25M9 17a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0Z"/>
+      <path fill="currentColor" stroke="none" d="M17 11c.7 3.6 1.4 4.3 5 5-3.6.7-4.3 1.4-5 5-.7-3.6-1.4-4.3-5-5 3.6-.7 4.3-1.4 5-5Z"/>
+    </svg>
+{% endmacro %}
+{% macro download_audio_icon() %}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+{% endmacro %}
+{% macro video_actions(video, kind, format="MP4 ") %}
+  <div class="video-actions">
+    <strong>v{{ video.version }}</strong>
+    <a class="video-download" href="/api/catalog/media/{{ video.id }}/download" download="{{ video.download_filename }}" aria-label="Scarica {{ format }}{{ kind }} · v{{ video.version }}" title="Scarica">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+    </a>
+    <button type="button" class="ghost" data-delete-media="{{ video.id }}" aria-label="Elimina {{ kind }} · v{{ video.version }}">Elimina</button>
+  </div>
+{% endmacro %}
+{% macro video_cards(videos, kind) %}
+{% if videos %}
+<div class="video-results{{ ' landscape' if kind == 'YouTube' }}" role="group" aria-label="Video generati · {{ kind }}">
+{% for video in videos %}
+<article class="video-result" aria-label="{{ kind }} · v{{ video.version }}">
+  <video controls playsinline preload="metadata" src="/api/catalog/media/{{ video.id }}/preview" aria-label="{{ kind }} · v{{ video.version }}"></video>
+  {{ video_actions(video, kind) }}
+</article>
+{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
 {% block content %}
-<div id="track-dossier" data-track-id="{{ track.id }}"><div id="catalog-message" role="status" aria-live="polite"></div>
+<div id="track-dossier" data-track-id="{{ track.id }}" data-validation-error="{{ translate('Check the entered values and try again.') }}"><div id="catalog-message" role="status" aria-live="polite"></div>
 {% set selected_masters = info.media|selectattr('selected_master')|list %}
+{% set artwork_state = info.tab_status.copertina %}
 {% set groups = [
   (translate('Identity'), [('dati','Brano','Brano','grid'), ('diritti','Diritti','Diritti','pen'), ('documentazione','Documenti','Documenti','list')]),
-  (translate('Production'), [('file','Audio','Audio','music'), ('foto','Immagini','Immagini','image'), ('copertina','Copertina','Cover','cover'), ('video','Video','Video','video'), ('materiali',translate('Materials'),translate('Materials'),'layers')]),
-  (translate('Distribution'), [('release','Distribuzione','Distrib.','package'), ('identificativi','Codici e link','Codici','link')]),
+  (translate('Production'), [('file','Audio','Audio','music'), ('foto','Immagini e copertina','Immagini','image'), ('video','Video','Video','video'), ('materiali',translate('Materials'),translate('Materials'),'layers')]),
+  (translate('Distribution'), [('release','Distribuzione','Distrib.','package'), ('identificativi','Pubblicazione','Pubblicazione','link')]),
   (translate('Promotion'), [('promozione','Promozione','Promo','spark'), ('concludi','Concludi','Concludi','check')])
 ] %}
 {% macro section_picker() %}
@@ -47,7 +72,7 @@
   {% for group, items in groups %}
     <h3>{{ group }}</h3>
     {% for id, label, _, icon in items %}
-      {% set state = info.tab_status.get(id, {}) %}
+      {% set state = artwork_state if id == 'foto' else info.tab_status.get(id, {}) %}
       <button type="button" class="ghost" data-goto-tab="{{ id }}">{{ label }}{% if state.get('label') %}<small class="tab-state-{{ state.code }}">{{ state.label }}</small>{% endif %}</button>
     {% endfor %}
   {% endfor %}
@@ -56,7 +81,7 @@
 <nav class="dossier-mobile-nav" role="tablist" aria-label="Sezioni del brano">
 {% for group, items in groups %}
   {% for id, label, mobile_label, icon in items %}
-  {% set state = info.tab_status.get(id, {}) %}
+  {% set state = artwork_state if id == 'foto' else info.tab_status.get(id, {}) %}
   <button type="button" role="tab" data-mobile-tab="{{ id }}" aria-controls="{{ id }}" aria-selected="false"><svg aria-hidden="true"><use href="/static/icons.svg#{{ icon }}"></use></svg><span>{{ mobile_label }}</span>{% if state.get('label') %}<i class="mobile-tab-state tab-state-{{ state.code }}" title="{{ state.label }}"><span class="sr-only"> · {{ state.label }}</span></i>{% endif %}</button>
   {% endfor %}
 {% endfor %}
@@ -64,9 +89,20 @@
 {{ section_picker() }}
 </div>
 <section class="track-hero">
-  <div class="track-hero-cover">{% if track_row.has_cover %}<img src="/api/tracks/{{ track.id }}/artwork?thumbnail=1&amp;v={{ track.updated_at.timestamp()|int }}" width="640" height="640" alt="Copertina di {{ track.title }}">{% else %}<svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span>Copertina da completare</span>{% endif %}</div>
-  <div class="track-hero-main"><div class="states">{% for state in track_row.states %}<span class="state state-{{ state }}">{{ state }}</span>{% else %}<span class="state state-draft">In preparazione</span>{% endfor %}</div><h2>{{ catalog.artist or 'Artista da indicare' }}</h2><div class="progress-line" role="progressbar" aria-label="Avanzamento brano" aria-valuenow="{{ track_row.progress }}" aria-valuemin="0" aria-valuemax="100"><span style="--progress: {{ track_row.progress }}%"></span></div><p class="sub">{{ track_row.progress }}% completato{% if not track.closed_at %} · {{ track_row.next_action }}{% endif %}</p>{% if selected_masters %}<audio controls preload="metadata" src="/api/catalog/media/{{ selected_masters[0].id }}/preview">Il browser non supporta l'ascolto audio.</audio>{% else %}<a class="button button-ghost" href="#file">Carica master audio</a>{% endif %}</div>
-  {% if not track.closed_at %}<a class="next-step" href="{{ track_row.next_href }}"><span><small>Prossima azione</small><strong>{{ track_row.next_action }}</strong></span><b aria-hidden="true">→</b></a>{% endif %}
+  <button type="button" class="track-hero-cover" data-goto-tab="copertina" aria-label="Scegli copertina">
+    {% if track_row.has_cover %}<img src="/api/tracks/{{ track.id }}/artwork?thumbnail=1&amp;v={{ track.updated_at.timestamp()|int }}" width="640" height="640" alt="Copertina di {{ track.title }}">
+    {% else %}<svg aria-hidden="true"><use href="/static/icons.svg#image"></use></svg>{% endif %}
+  </button>
+  <div><h1>{{ track.title }}</h1><small>{{ catalog.artist or 'Artista da indicare' }}{% if catalog.instrumental is not none %} · {{ 'Strumentale' if catalog.instrumental else 'Con voce' }}{% endif %}</small></div>
+  {% if selected_masters %}<audio controls preload="metadata" src="/api/catalog/media/{{ selected_masters[0].id }}/preview">Il browser non supporta l'ascolto audio.</audio>
+  {% else %}<button type="button" data-goto-tab="file">Carica e ascolta l’originale</button>{% endif %}
+  <div class="track-phase">
+    {% if track.closed_at %}Concluso{% else %}
+    {{ status_labels.get(track_row.releases[-1].state if track_row.releases else 'draft', 'In preparazione') }}
+    {% if not track_row.releases and info.tab_status.crediti.code != 'ready' %}<a href="#diritti">Verifica i diritti →</a>
+    {% elif track_row.releases %}<a href="{{ track_row.next_href }}">{{ track_row.next_action }} →</a>{% endif %}
+    {% endif %}
+  </div>
 </section>
 <div class="dossier-layout">
 <div class="desktop-sections">
@@ -75,7 +111,7 @@
   <div class="dossier-group" role="presentation">
   <span aria-hidden="true">{{ group }}</span>
   {% for id, label, _, icon in items %}
-    {% set state = info.tab_status.get(id, {}) %}
+    {% set state = artwork_state if id == 'foto' else info.tab_status.get(id, {}) %}
     <button type="button" id="tab-{{ id }}" class="tab" role="tab" data-tab="{{ id }}" aria-controls="{{ id }}" title="{{ state.get('label') or label }}"><span>{{ label }}</span>{% if state.get('label') %}<small class="tab-state tab-state-{{ state.code }}">{{ state.label }}</small>{% endif %}</button>
   {% endfor %}
   </div>
@@ -84,97 +120,92 @@
 {{ section_picker() }}
 </div>
 <div class="dossier-panels">
-<section id="dati" class="panel dossier-panel" role="tabpanel"><h2>Brano</h2><p>Artista/interprete e autore/compositore sono ruoli distinti. I codici possono arrivare dopo.</p>
+<section id="dati" class="panel dossier-panel" role="tabpanel">
+<article><h2>Dati del brano</h2>
 <form id="brano-form" class="catalog-grid">
-<label>Titolo <small>Richiesto per consegnare</small><input name="title" value="{{ track.title }}" required maxlength="255"></label>
-<label>Artista principale <small>Richiesto per consegnare</small><select name="artist_profile_id"><option value="">Seleziona profilo artista</option>{% for profile in info.artist_profiles %}<option value="{{ profile.id }}" {{ 'selected' if info.track.artist_profile_id == profile.id }}>{{ profile.name }}</option>{% endfor %}</select></label>
-{% for key, label in [('version','Versione (es. radio edit)'),('language','Lingua')] %}<label>{{ label }} <small>{{ 'Facoltativo' if key == 'version' else 'Richiesto per consegnare' }}</small><input name="{{ key }}" value="{{ catalog[key] }}" maxlength="{{ 100 if key == 'language' else 255 }}"></label>{% endfor %}
+<label>Titolo<input name="title" value="{{ track.title }}" required maxlength="255"></label>
+<label>Artista principale<select name="artist_profile_id">
+<option value="">{{ catalog.artist if catalog.artist and not info.track.artist_profile_id else 'Seleziona profilo artista' }}</option>
+{% for profile in info.artist_profiles %}<option value="{{ profile.id }}" {{ 'selected' if info.track.artist_profile_id == profile.id }}>{{ profile.name }}</option>{% endfor %}
+</select></label>
+<label>Voce<select name="instrumental"><option value="">Da definire</option><option value="true" {{ 'selected' if catalog.instrumental == true }}>Strumentale</option><option value="false" {{ 'selected' if catalog.instrumental == false }}>Con voce</option></select></label>
+{% set languages = ['Italiano','Inglese','Francese','Spagnolo'] %}
+<label>Lingua<select name="language" data-condition-control="language">
+<option value="">Da definire</option>
+{% for language in languages %}<option {{ 'selected' if catalog.language == language }}>{{ language }}</option>{% endfor %}
+{% if catalog.language and catalog.language not in languages %}<option selected>{{ catalog.language }}</option>{% endif %}
+<option value="__other">Altra lingua</option></select></label>
+<label class="conditional-fields" data-condition="language" hidden>Specifica lingua<input name="other_language" maxlength="100"></label>
+<details class="catalog-wide track-extras">
+<summary>Versione e featuring · facoltativi</summary>
+<div class="catalog-grid">
+<label>Versione<input name="version" placeholder="Es. Radio edit" value="{{ catalog.version }}" maxlength="255"></label>
 <label>Featuring presente?<select name="has_featured" data-condition-control="featured"><option value="">Da dichiarare</option><option value="true" {{ 'selected' if catalog.has_featured == true }}>Sì</option><option value="false" {{ 'selected' if catalog.has_featured == false }}>No</option></select></label>
-<label data-condition="featured">Artista featuring <small>Richiesto quando presente</small><input name="featured" value="{{ catalog.featured }}" maxlength="1000"></label>
-{% for key,label in [('explicit','Contenuto esplicito'),('instrumental','Strumentale')] %}<label>{{ label }}<select name="{{ key }}"><option value="">Da dichiarare</option><option value="true" {{ 'selected' if catalog[key] == true }}>Sì</option><option value="false" {{ 'selected' if catalog[key] == false }}>No</option></select></label>{% endfor %}
-<label>Composizione<select name="composition_type" data-condition-control="cover"><option value="">Da dichiarare</option><option value="original" {{ 'selected' if catalog.composition_type == 'original' }}>Brano originale</option><option value="cover" {{ 'selected' if catalog.composition_type == 'cover' }}>Cover</option></select></label>
-<fieldset class="catalog-wide conditional-fields" data-condition="cover"><legend>Dati della cover</legend><p class="sub">DistroKid richiede una licenza per ogni caricamento della cover. Sonarpush registra i dati ma non presume che la licenza esista.</p><div class="catalog-grid"><label>Artista originale<input name="cover_original_artist" value="{{ catalog.cover_original_artist }}" maxlength="255"></label><label>Titolo originale<input name="cover_original_title" value="{{ catalog.cover_original_title }}" maxlength="255"></label><label class="catalog-wide check"><input type="checkbox" name="cover_license_confirmed" {{ 'checked' if catalog.cover_license_confirmed }}> Confermo di aver verificato il percorso licenza e che non usa registrazioni altrui</label></div></fieldset>
-<label>Il brano era già pubblicato prima di questa consegna?<select name="previously_released" data-condition-control="previous"><option value="">Da dichiarare</option><option value="true" {{ 'selected' if catalog.previously_released == true }}>Sì, è una ripubblicazione</option><option value="false" {{ 'selected' if catalog.previously_released == false }}>No, è inedito</option></select></label>
-<label data-condition="previous">Data della pubblicazione precedente <small>Solo ripubblicazione</small><input type="date" name="original_release_date" value="{{ catalog.original_release_date or '' }}"></label>
-<p class="field-help catalog-wide">Data effettiva e link della nuova pubblicazione saranno richiesti dopo la consegna.</p>
-<button type="submit">Salva brano</button></form>
-<div class="dossier-advance">{{ advance('diritti', 'Diritti') }}</div>
+<label class="conditional-fields" data-condition="featured">Artista featuring <small>Richiesto quando presente</small><input name="featured" value="{{ catalog.featured }}" maxlength="1000"></label>
+</div></details>
+<p class="catalog-wide error" data-form-error hidden></p>
+<footer class="catalog-wide"><small>Per iniziare basta il titolo.</small><button type="submit">Salva brano</button></footer>
+</form></article>
+<aside>
+  <h2>Autori e diritti</h2>
+  <p>Indica chi ha scritto il brano. Puoi allegare lo spartito anche prima di registrare l’audio.</p>
+  {{ advance('diritti', 'Apri Diritti') }}
+  <div class="published-shortcut">{{ advance('identificativi', 'Brano già pubblicato') }}</div>
+</aside>
 </section>
-<section id="file" class="panel dossier-panel" role="tabpanel"><h2>Audio</h2>
-{#- Le prime tre sezioni dell'audio sono una sequenza, non alternative, ed e'
-    una sequenza che puo' tornare indietro (SIP-0078). Lo stato arriva calcolato
-    da app/services/audio_chain.py: qui non si decide nulla, si mostra. -#}
+<section id="file" class="panel dossier-panel" role="tabpanel">
+{% set studio = info.get('audio_studio') %}
 {% set chain = info.get('audio_chain') %}
-{% if chain %}
-{% set chain_titles = {'upload': translate('Upload the file'), 'analysis': translate('Analysis'), 'master': translate('Final master')} %}
-{% set chain_states = {'done': translate('Done'), 'running': translate('In progress'), 'todo': translate('Your turn'), 'blocked': translate('Not yet')} %}
-<ol class="audio-chain" aria-label="{{ translate('Progress of the audio chain') }}">
-{% for step in chain.steps %}
-<li class="chain-step chain-{{ step.state }}{{ ' chain-current' if chain.current == step.key else '' }}"{% if chain.current == step.key %} aria-current="step"{% endif %}>
-<span class="chain-mark" aria-hidden="true">{{ loop.index }}</span>
-<div class="chain-body">
-<strong>{{ chain_titles[step.key] }}</strong> <span class="chain-state">{{ chain_states[step.state] }}</span>
-<p class="sub">{{ translate_format(step.message, step.params) }}</p>
-{%- if step.get('reexport') %}
-{#- Qui la catena torna indietro: si esce, si rielabora fuori, si rientra. Il
-    giro va mostrato come un giro, non come un vicolo chiuso. -#}
-<p class="chain-loop"><a href="/api/catalog/media/{{ step.media_id }}/download">{{ translate('Download') }}</a> → {{ translate('rework it in your editor') }} → <button type="button" class="btn-link" data-chain-jump="audio-file">{{ translate('upload a new version') }}</button></p>
-{%- elif step.state in ['todo', 'running'] %}
-<button type="button" class="btn-link" data-chain-jump="{{ step.section }}">{{ translate('Go to this step') }}</button>
-{%- endif %}
-</div>
-</li>
-{% endfor %}
-</ol>
-<p class="sub chain-note">{{ translate('Stems, MIDI, MP3 copy, keyboards and style come after the final master and are not always needed.') }} <a href="#materiali">{{ translate('Open Materials') }}</a></p>
-{% endif %}
-<div class="section-index" data-section-index="audio" role="tablist" aria-label="Sezioni dell'audio"><button type="button" role="tab" data-section="audio-file" aria-controls="audio-file" aria-selected="true">File in lavorazione</button><button type="button" role="tab" data-section="audio-master" aria-controls="audio-master" aria-selected="false">Masterizzazione</button><button type="button" role="tab" data-section="audio-delete" aria-controls="audio-delete" aria-selected="false">Eliminazione file</button></div>
-<section class="panel-section" data-section-of="audio" id="audio-file" role="tabpanel"><h3>File in lavorazione</h3>
-<p>Archivio privato persistente. Master scaricabile, eliminato solo su tua richiesta. Sostituire un file crea una versione nuova.</p><p class="sub">Backup: {{ backup_notice }}</p>
-<p>Spazio: {{ (info.capacity.used / 1048576)|round(1) }} MB / {{ (info.capacity.limit / 1073741824)|int }} GB {% if info.capacity.warning %}<strong>Capienza oltre 80%</strong>{% endif %}</p>
-<form id="media-form" class="inline"><input type="hidden" name="role" value="master"><label>File<input type="file" name="file" required></label><button>Carica nuova versione</button><div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Avanzamento caricamento audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div></form>
-<p class="sub">Copertina, foto, video e Canvas si caricano dai rispettivi tab.</p>
-{% set loudness_profile = info.get('loudness_profile') %}{% if loudness_profile %}<aside class="notice"><strong>Profilo loudness Spotify</strong>: {{ loudness_profile.target_lufs }} LUFS integrati, true peak massimo {{ loudness_profile.true_peak_ceiling_dbtp }} dBTP. Spotify normalizza durante la riproduzione: analisi e normalizzazione qui non sono requisiti di consegna. Per un album, verifica insieme tutte le tracce prima di scegliere versioni normalizzate: modificarle una per una può alterare i rapporti di volume artistici.</aside>{% endif %}
 {% set audio_media = info.media|selectattr('role', 'equalto', 'master')|list %}
 {% set active_masters = audio_media|selectattr('selected_master')|list %}
-{% set history_masters = audio_media|rejectattr('selected_master')|list %}
-{% for media in active_masters %}<article class="catalog-file"><strong>Master attivo · v{{ media.version }}</strong> {{ media.filename }} · {{ (media.size_bytes / 1048576)|round(1) }} MB
-<span class="state state-accepted">In uso per nuovi pacchetti</span>
-{% if media.origin %}<p class="sub">{{ media.origin.label }}{% if media.origin.source_version %} · da v{{ media.origin.source_version }}{% endif %}</p>{% else %}<p class="sub">Caricata da te</p>{% endif %}
-{% if media.available %}<div class="inline"><a href="/api/catalog/media/{{ media.id }}/download">Scarica</a><button type="button" class="ghost" data-delete-media="{{ media.id }}">Elimina versione</button></div>
-
-  {% set lossless = media.get('lossless') %}
-  {% set media_loudness = media.get('loudness') %}
-  <div class="media-status">
-    <h4>Stato tecnico</h4>
+<div class="studio-row"><div><h2>Audio</h2><p class="sub">Lavora, ascolta e scegli la versione definitiva.</p></div>
+{% if chain %}<span class="studio-step">{{ {'upload':'1 · Carica il file','analysis':'2 · Analisi','master':'3 · Master definitivo'}.get(chain.current, 'Audio pronto') }}</span>{% endif %}</div>
+<section id="audio-file" aria-label="File in lavorazione">
+<form id="media-form" class="studio-source{{ ' drop-audio' if not studio }}">
+<input type="hidden" name="role" value="master">
+{% if studio %}
+{% set source = studio.original %}
+<span class="source-note" aria-hidden="true">♫</span><div><strong>{{ source.filename }}</strong>
+<div class="sub">Originale caricato{% if source.technical.bit_depth %} · {{ source.technical.bit_depth }} bit{% endif %}{% if source.technical.sample_rate %} · {{ source.technical.sample_rate|float / 1000 }} kHz{% endif %}</div></div>
+{% else %}<div><h3>Carica l’originale</h3><p>Trascina qui il file audio oppure sceglilo dal dispositivo. L’analisi parte subito.</p></div>{% endif %}
+<input type="file" name="file" hidden>
+<button type="button" class="ghost" data-pick-audio>{{ 'Carica nuova versione' if studio else '＋ Scegli file audio' }}</button>
+<button type="submit" hidden>Carica</button>
+{% if studio %}<button type="button" data-studio-play>▶ Ascolta</button>{% endif %}
+<div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Avanzamento caricamento audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div></form>
+{% if studio %}
+<section class="studio-technical"><div class="studio-row"><strong>Stato tecnico</strong><small>Riferimento −14 LUFS · True peak massimo −1,00 dBTP</small></div>
+{% for label, item in [('Originale',studio.original),('Master',studio.mastered)] if item %}
+{% set measurement = item.loudness %}
+<div class="studio-reading">
+{% if studio.mastered %}
+<label><input type="radio" name="technical-version" value="{{ item.id }}" aria-controls="technical-{{ item.id }}" {{ 'checked' if item == studio.mastered }}> <strong>{{ label }} · v{{ item.version }}</strong></label>
+{% else %}<strong>{{ label }} · v{{ item.version }}</strong>{% endif %}
+{% if measurement %}<span>{{ '%.2f'|format(measurement.integrated_lufs) }} LUFS</span><span>True peak {{ '%.2f'|format(measurement.true_peak_dbtp) }} dBTP</span>
+<span>LRA {{ '%.1f'|format(measurement.lra_lu) }} LU</span>
+{% if measurement.peak_status == 'oltre_soglia' %}<b>True peak oltre soglia</b>{% endif %}
+{% else %}<span>Analisi non ancora disponibile</span>{% endif %}
+<div class="studio-format">
+  {% set lossless = item.get('lossless') %}
     {% if lossless %}
-    <p>
+    <span class="studio-resolution" title="{{ translate('Technical eligibility does not verify lossless availability on Spotify.') }}">
       {% if lossless.status == 'eleggibile' %}<span class="state state-accepted">{{ translate('Resolution meets lossless minimums') }}</span>
       {% elif lossless.status == 'non_eleggibile' %}<span class="state state-failed">{{ translate('Resolution is below lossless minimums') }}</span>
       {% else %}<span class="state state-pending">{{ translate('Lossless resolution needs verification') }}</span>{% endif %}
       {% if lossless.bit_depth %} · {{ lossless.bit_depth }} bit{% endif %}{% if lossless.sample_rate %} · {{ (lossless.sample_rate / 1000)|round(1) }} kHz{% endif %}
-      <br><small>{{ translate('Technical eligibility does not verify lossless availability on Spotify.') }}</small>
-    </p>
+    </span>
     {% endif %}
-    {{ spectrum_panel(media, audio_media) }}
-    {% set wav = media.get('wav_container') %}
-    {% if wav %}<p data-wav-container="{{ wav.status }}"><span class="state state-{{ 'accepted' if wav.status == 'aligned' else 'pending' }}">{{ translate('WAV delivery container aligned') if wav.status == 'aligned' else translate('WAV delivery container to align on export') if wav.status == 'not_aligned' else translate('WAV delivery container needs verification') }}</span></p>{% endif %}
-    {% if media_loudness %}
-    <div class="loudness-result" data-loudness-media="{{ media.id }}">
-      <p><strong>{{ 'In linea' if media_loudness.loudness_status == 'in_linea' else 'Più alto del target' if media_loudness.loudness_status == 'piu_alto' else 'Più basso del target' }}</strong> · {{ 'True peak oltre soglia' if media_loudness.peak_status == 'oltre_soglia' else 'True peak entro soglia' }}</p>
-      {% set range_min, range_max = -24, 0 %}
-      {% set raw_pct = (media_loudness.integrated_lufs - range_min) / (range_max - range_min) * 100 %}
-      {% set measured_pct = ([100, ([0, raw_pct]|max)]|min) | round(1) %}
-      {% set target_pct = ([100, ([0, (media_loudness.target_lufs - range_min) / (range_max - range_min) * 100]|max)]|min) | round(1) %}
-      <div class="loudness-meter" role="img" aria-label="Integrato {{ '%.2f'|format(media_loudness.integrated_lufs) }} LUFS su un target di {{ media_loudness.target_lufs }} LUFS">
-        <div class="loudness-meter-track">
-          <div class="loudness-meter-fill" style="width: {{ measured_pct }}%"></div>
-          <div class="loudness-meter-target" style="left: {{ target_pct }}%" title="Target {{ media_loudness.target_lufs }} LUFS"></div>
-        </div>
-        <div class="loudness-meter-scale"><span>{{ range_min }} LUFS</span><span>{{ range_max }} LUFS</span></div>
-      </div>
-      <dl class="metric-grid"><div><dt>Integrato</dt><dd>{{ '%.2f'|format(media_loudness.integrated_lufs) }} LUFS</dd></div><div><dt>True peak</dt><dd>{{ '%.2f'|format(media_loudness.true_peak_dbtp) }} dBTP</dd></div><div><dt>LRA</dt><dd>{{ '%.2f'|format(media_loudness.lra_lu) }} LU</dd></div><div><dt>Target</dt><dd>{{ media_loudness.target_lufs }} LUFS / {{ media_loudness.true_peak_ceiling_dbtp }} dBTP</dd></div></dl>
-      <p class="sub">Misura EBU R128. Indica comportamento atteso della normalizzazione Spotify; non giudica qualità artistica e non garantisce resa su ogni dispositivo.</p>
+    {% set wav = item.get('wav_container') %}
+    {% if wav %}<span data-wav-container="{{ wav.status }}"><span class="state state-{{ 'accepted' if wav.status == 'aligned' else 'pending' }}">{{ translate('WAV delivery container aligned') if wav.status == 'aligned' else translate('WAV delivery container to align on export') if wav.status == 'not_aligned' else translate('WAV delivery container needs verification') }}</span></span>{% endif %}
+</div>
+</div>
+{% endfor %}
+{% set versions = [studio.mastered, studio.original]|select|list %}
+{% for media in versions %}
+<div id="technical-{{ media.id }}" data-technical-version="{{ media.id }}" {{ 'hidden' if not loop.first }}>
+  {% set media_loudness = media.get('loudness') %}
+    <div class="studio-graphs">
+    {{ spectrum_panel(media, studio.original, "master") if media == studio.mastered else spectrum_panel(media, studio.mastered, "original") }}
       {#- La misura dice quanto, la forma d'onda dove (SIP-0079). I riferimenti
           arrivano calcolati da loudness.peak_marks: qui si mostrano soltanto. -#}
       {% set marks = media.get('peak_marks') %}
@@ -184,11 +215,10 @@
       <canvas data-peak-canvas width="900" height="160" aria-label="{{ translate('Waveform of the master, with the moments the normalization would compress') }}">{{ translate('Waveform of the master, with the moments the normalization would compress') }}</canvas>
       <p class="peak-legend"><span class="peak-key peak-key-ceiling" aria-hidden="true"></span>{{ translate('True peak ceiling') }} <span class="peak-key peak-key-threshold" aria-hidden="true"></span>{{ translate('Over this line, the gain crosses the ceiling') }} <span class="peak-key peak-key-marked" aria-hidden="true"></span>{{ translate('Moments to rework') }}</p>
       <p data-peak-status aria-live="polite">{{ translate('Loading waveform…') }}</p>
-      <p class="sub">{{ translate('The waveform shows the sample peak: it tells where the track is loudest. How much it goes over is the measured true peak.') }}</p>
       </section>
       {% endif %}
     </div>
-    {% elif loudness_profile %}
+    {% if not media_loudness and info.get('loudness_profile') %}
     {% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
     {% if measuring %}
     {# La misura parte da sola al caricamento (SIP-0043): dichiararla in corso
@@ -197,87 +227,26 @@
     <p class="sub" data-loudness-measuring>Misura del loudness in corso. I numeri compaiono appena è pronta.</p>
     {% else %}<p class="sub">Loudness non misurato: la misura automatica non è partita. <button type="button" class="btn-link" data-loudness="{{ media.id }}">Misura ora</button></p>{% endif %}
     {% endif %}
-  </div>
-
-{% else %}<span class="error">Eliminato / non disponibile</span>{% endif %}</article>{% endfor %}
-{% if not audio_media %}<p class="empty">Nessun master caricato.</p>
-{% elif not active_masters %}<p class="empty">Nessun master attivo: rendi attiva una versione dalla cronologia sotto.</p>{% endif %}
-{% if history_masters %}
-{% set uploaded = history_masters|rejectattr('origin')|list %}
-{% set produced = history_masters|selectattr('origin')|list %}
-<details class="master-history">
-<summary>Altre versioni ({{ history_masters|length }})</summary>
-<p class="sub">Separate per origine, non per qualità: un file prodotto può benissimo essere quello che scegli per la consegna.</p>
-{% for group, rows in [('Caricate da te', uploaded), ('Prodotte dalla piattaforma', produced)] %}{% if rows %}
-<h4 class="version-group">{{ group }}</h4>
-{% for media in rows %}<article class="catalog-file catalog-file-compact"><strong>v{{ media.version }}</strong> {{ media.filename }} · {{ (media.size_bytes / 1048576)|round(1) }} MB
-{% if media.origin %}<p class="sub">{{ media.origin.label }}{% if media.origin.source_version %} · da v{{ media.origin.source_version }}{% endif %}</p>{% endif %}
-{% if media.available %}<div class="inline"><a href="/api/catalog/media/{{ media.id }}/download">Scarica</a>{% if loudness_profile %}<button type="button" class="ghost" data-select-master="{{ media.id }}">Rendi attivo</button>{% endif %}<button type="button" class="ghost" data-delete-media="{{ media.id }}">Elimina versione</button></div>
-{{ spectrum_panel(media, audio_media) }}
-{% else %}<span class="error">Eliminato / non disponibile</span>{% endif %}</article>{% endfor %}
-{% endif %}{% endfor %}
-</details>
+</div>
+{% endfor %}
+</section>
 {% endif %}
 </section>
-<section class="panel-section" data-section-of="audio" id="audio-master" role="tabpanel" hidden><h3>Masterizzazione</h3>
+<section id="audio-master" aria-label="Masterizzazione">
 {% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "studio": info.get("audio_studio"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
-{% for media in active_masters %}{% if media.available %}
-  {% set media_loudness = media.get('loudness') %}
-  {% set can_normalize = media_loudness and (media_loudness.loudness_status != 'in_linea' or media_loudness.peak_status == 'oltre_soglia') %}
-  {% set can_improve = can_normalize or info.get('mastering_enabled') or media.get('container_remaster_eligible') %}
-  {% if can_improve %}
-  {# I comandi si vedono (SIP-0048): stavano dietro un menu che spesso
-     conteneva una voce sola, cioe' due passaggi per un comando. #}
-  <div class="media-improve">
-    {% if can_normalize %}
-    <div class="improve-panel">
-      <button type="button" data-normalize="{{ media.id }}" data-current-lufs="{{ media_loudness.integrated_lufs }}" data-target-lufs="{{ media_loudness.target_lufs }}" data-ceiling="{{ media_loudness.true_peak_ceiling_dbtp }}">Crea nuova versione normalizzata</button>
-      {#- "Solo volume" e' vero solo finche' il guadagno necessario sta sotto il
-          tetto di true peak: altrimenti FFmpeg scarta il guadagno costante e
-          comprime i picchi. Si sa in anticipo dalla misura gia' fatta, quindi
-          la scheda lo dice prima e non dopo. -#}
-      {% set gain_needed = media_loudness.target_lufs - media_loudness.integrated_lufs %}
-      {% set peak_after = media_loudness.true_peak_dbtp + gain_needed %}
-      {% if peak_after > media_loudness.true_peak_ceiling_dbtp %}
-      <p class="sub">Porta il master a {{ media_loudness.target_lufs }} LUFS / {{ media_loudness.true_peak_ceiling_dbtp }} dBTP. Il guadagno necessario ({{ '%+.1f'|format(gain_needed) }} dB) porterebbe il true peak a {{ '%+.1f'|format(peak_after) }} dBTP, oltre il tetto: i picchi verranno compressi invece di alzare tutto allo stesso modo. Per ottenere solo volume, esporta la sorgente con il picco piu' basso.</p>
-      {% else %}
-      <p class="sub">Porta il master a {{ media_loudness.target_lufs }} LUFS / {{ media_loudness.true_peak_ceiling_dbtp }} dBTP con un guadagno costante di {{ '%+.1f'|format(gain_needed) }} dB: solo volume, nessun cambio timbrico.</p>
-      {% endif %}
-    </div>
-    {% endif %}
-
-    {% if info.get('mastering_enabled') %}
-    <div class="improve-panel">
-      <form class="inline" data-mastering-form data-mastering-media="{{ media.id }}">
-        <label>Brano di riferimento<input type="file" name="reference" accept="audio/*" required></label>
-        <button type="submit">Crea versione masterizzata</button>
-      </form>
-      <p class="sub">Confronta con un brano già pubblicato che vuoi avvicinare per timbro e dinamica (max {{ info.get('mastering_reference_max_mb') }} MB). Il riferimento non viene conservato: si usa una volta e si scarta.</p>
-    </div>
-    {% endif %}
-
-    {% if media.get('container_remaster_eligible') %}
-    <div class="improve-panel">
-      <button type="button" data-remaster-container="{{ media.id }}">Crea versione a 24 bit</button>
-      <p class="sub">Cambia solo il contenitore: non aggiunge risoluzione che il file non ha già.</p>
-    </div>
-    {% endif %}
-  </div>
-  {% elif media_loudness %}<p class="sub">Normalizzazione non necessaria per questo profilo.</p>{% endif %}
-{% endif %}{% endfor %}
 </section>
-<section class="panel-section" data-section-of="audio" id="audio-delete" role="tabpanel" hidden>
-<h3>Eliminazione file</h3>
+<details id="audio-delete"><summary>Eliminazione file audio</summary>
 <p>Elimina definitivamente originali audio, master, stem e relative copie audio generate. Immagini, copertine, video e documenti restano disponibili. Non puoi annullare questa operazione.</p>
 {% if info.media|selectattr("role", "in", ["master", "stem"])|selectattr("available")|list %}<button class="danger" type="button" id="delete-archive">Elimina tutti i file audio</button><p class="sub">Per confermare dovrai scrivere ELIMINA.</p>{% else %}<p class="empty">Nessun file audio archiviato da eliminare.</p>{% endif %}
-</section>
+</details>
 {% for job in info.jobs if job.kind not in ['stems', 'stem_midi', 'stem_backing'] and job.state in ['queued','running','cancel_requested'] %}<div class="job-row" data-generation-job="{{ job.id }}"><p><span class="state state-{{ job.state }}">{{ job.state }}</span> <span data-job-phase>{{ job.phase }}</span> · tentativo {{ job.attempt }} {% if job.error %}<span class="error">{{ job.error }}</span>{% endif %}{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% elif job.state in ['failed','cancelled'] %}<button type="button" data-retry="{{ job.id }}">Riprova</button>{% endif %}</p>{% if job.kind == 'stems' %}<div class="stem-progress" role="progressbar" aria-label="Avanzamento separazione stem" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}"><span data-job-progress-bar style="--progress: {{ job.progress }}%"></span><strong data-job-progress>{{ job.progress }}%</strong></div>{% endif %}</div>{% endfor %}
-<div class="dossier-advance">{{ advance('foto', 'Immagini') }}</div>
+<div class="dossier-advance">{{ advance('foto', 'Immagini e copertina') }}</div>
 </section>
 {#- I materiali si ricavano dal master definitivo e non servono sempre:
     stavano nell'indice dell'audio alla pari della catena (SIP-0081). Le
     sezioni tengono le ancore audio-*, da cui ricaricano dopo ogni azione. -#}
 <section id="materiali" class="panel dossier-panel" role="tabpanel"><h2>{{ translate('Materials') }}</h2>
+<p class="sub">Esportazioni facoltative. Scarica le copie temporanee prima della scadenza.</p>
 <div class="section-index" data-section-index="materiali" role="tablist" aria-label="{{ translate('Sections of the materials') }}"><button type="button" role="tab" data-section="audio-stem" aria-controls="audio-stem" aria-selected="true">Stem</button><button type="button" role="tab" data-section="audio-midi" aria-controls="audio-midi" aria-selected="false">MIDI</button><button type="button" role="tab" data-section="audio-mp3" aria-controls="audio-mp3" aria-selected="false">Copia MP3</button><button type="button" role="tab" data-section="audio-keyboards" aria-controls="audio-keyboards" aria-selected="false">Tastiere</button><button type="button" role="tab" data-section="audio-style" aria-controls="audio-style" aria-selected="false">Style</button></div>
 <section class="panel-section" data-section-of="materiali" id="audio-stem" role="tabpanel"><h3>Stem</h3>
 <div class="job-row" data-stems-start hidden>
@@ -288,10 +257,11 @@
 {% for media in active_masters %}{% if media.available %}
   {% if info.get('stems_enabled') %}
   <div class="media-promo">
-    <h4>Materiale promozionale</h4>
+    <div class="stem-controls">
     <label>Qualità<select data-stems-quality="{{ media.id }}"><option value="accurate">Accurata · 4 passaggi</option><option value="standard">Standard · 1 passaggio</option></select></label>
     {% set active_stem_jobs = info.jobs|selectattr('kind', 'equalto', 'stems')|selectattr('source_media_id', 'equalto', media.id)|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
     <button type="button" data-stems="{{ media.id }}"{% if active_stem_jobs %} class="disabled" disabled{% endif %}>{{ 'Separazione in corso' if active_stem_jobs else 'Nuova separazione' }}</button>
+    </div>
     <p class="sub">Isola voce, batteria, basso, chitarra, pianoforte e resto in sei file separati per contenuti promozionali (es. solo voce). Accurata usa quattro passaggi e maggiore sovrapposizione: può richiedere circa sei volte il tempo di Standard. La qualità dipende dal brano. Le separazioni precedenti restano disponibili.</p>
   </div>
   {% endif %}
@@ -303,31 +273,8 @@
 {% set matching_runs = runs|selectattr('id', 'equalto', requested_run)|list %}
 {% set selected_run = matching_runs[0] if matching_runs else (runs[0] if runs else none) %}
 {% set live_stems = selected_run.media if selected_run else [] %}
-{% if runs %}<label>Risultato<select data-stem-run>{% for run in runs %}<option value="{{ run.id }}" {{ 'selected' if selected_run.id == run.id }}>{{ run.label }}</option>{% endfor %}</select></label><button type="button" class="danger" data-delete-stem-run="{{ selected_run.id }}">Elimina separazione</button>{% endif %}
-{% if selected_run %}
-<section class="media-promo" data-stem-backing data-run="{{ selected_run.id }}" data-source="{{ selected_run.source_media_id or '' }}">
-<h4>Base senza strumento</h4>
-<p class="sub">Audio sorgente meno lo strumento scelto. Copia WAV stereo 44,1 kHz, disponibile per 24 ore. Scegli 16 bit per tastiere oppure 24 bit; 24 bit non aggiunge qualità a una sorgente a 16 bit. Non sostituisce il master distributivo.</p>
-{% if selected_run.get('backing_compatible', false) %}
-{% set backing_jobs = info.jobs|selectattr('kind', 'equalto', 'stem_backing')|selectattr('run_id', 'equalto', selected_run.id)|list %}
-{% set backing_busy = backing_jobs|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
-<div class="stack">
-<label>Versione da scaricare<select data-backing-target{% if backing_busy %} disabled{% endif %}><option value="">Completa · sorgente di questa separazione</option>{% for stem in live_stems %}<option value="{{ stem.stem_role }}">Senza {{ stem.stem_label }}</option>{% endfor %}</select></label>
-<label>Formato della base<select data-backing-bits{% if backing_busy %} disabled{% endif %}><option value="16">16 bit · per tastiere</option><option value="24">24 bit</option></select></label>
-<label>Velocità della base<select data-backing-speed{% if backing_busy %} disabled{% endif %}><option value="100">100% · originale</option><option value="75">75% · studio, stessa tonalità</option></select></label>
-</div>
-<button type="button" data-backing-generate{% if backing_busy %} class="disabled" disabled{% endif %}>{{ 'Generazione in corso' if backing_busy else 'Scarica completa' }}</button>
-<p data-backing-message aria-live="polite"></p>
-<div data-backing-start hidden><p>Avvio base… · Tempo <strong data-backing-start-timer>00:00</strong></p><div class="stem-progress" role="progressbar" aria-label="Avanzamento base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span style="--progress: 0%"></span><strong>0%</strong></div></div>
-{% for job in backing_jobs if job.state in ['queued','running','cancel_requested','failed','cancelled'] %}
-<div class="job-row" data-generation-job="{{ job.id }}"><p><span data-job-phase>{{ job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ job.elapsed_seconds or 0 }}" data-running="{{ 'true' if job.state in ['queued','running','cancel_requested'] else 'false' }}">00:00</strong>{% if job.error %} · <span class="error">{{ job.error }}</span>{% endif %}</p><div class="stem-progress" role="progressbar" aria-label="Avanzamento base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress or 0 }}"><span data-job-progress-bar style="--progress: {{ job.progress or 0 }}%"></span><strong data-job-progress>{{ job.progress or 0 }}%</strong></div>{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% endif %}</div>
-{% endfor %}
-{% for job in backing_jobs if job.state == 'succeeded' and job.output_available %}
-<div><p>Base senza {{ {'vocals':'voce','drums':'batteria','bass':'basso','guitar':'chitarra','piano':'pianoforte','other':'altro'}.get(job.target, job.target) }}</p><audio controls preload="none" src="/api/assets/{{ job.output_id }}/preview"></audio><a href="/api/assets/{{ job.output_id }}/export" download>Scarica WAV {{ job.bits or 24 }} bit{{ " · per tastiere" if job.bits == 16 else "" }}{{ " · studio 75%" if job.speed_percent == 75 else "" }}</a></div>
-{% endfor %}
-{% else %}<p class="sub">Per questa funzione avvia una nuova separazione: le precedenti non garantiscono la scala originale degli strumenti.</p>{% endif %}
-</section>
-{% endif %}
+{% if runs %}<div class="stem-controls"><label>Risultato<select data-stem-run>{% for run in runs %}<option value="{{ run.id }}" {{ 'selected' if selected_run.id == run.id }}>{{ run.label }}</option>{% endfor %}</select></label><button type="button" class="danger" data-delete-stem-run="{{ selected_run.id }}">Elimina separazione</button></div>{% endif %}
+<div class="stem-workspace">
 <section class="stem-bench" data-stem-bench>
 <h3>Banco stem</h3>
 <p class="sub">Si ascolta l'anteprima compressa, si scarica il file senza perdita. I comandi qui sotto non modificano i file e non producono un mix.</p>
@@ -362,38 +309,99 @@
 {% set gone = stem_media|rejectattr('available')|list %}
 {% if gone %}<p class="sub">{{ gone|length }} sorgenti eliminate non compaiono nel banco.</p>{% endif %}
 </section>
+{% if selected_run %}
+<section class="media-promo" data-stem-backing data-run="{{ selected_run.id }}" data-source="{{ selected_run.source_media_id or '' }}">
+<h3>Base senza strumento</h3>
+{% if selected_run.get('backing_compatible', false) %}
+{% set backing_jobs = info.jobs|selectattr('kind', 'equalto', 'stem_backing')|selectattr('run_id', 'equalto', selected_run.id)|list %}
+{% set backing_busy = backing_jobs|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
+<div class="stack">
+<label>Versione da scaricare<select data-backing-target{% if backing_busy %} disabled{% endif %}><option value="">Completa · sorgente di questa separazione</option>{% for stem in live_stems %}<option value="{{ stem.stem_role }}">Senza {{ stem.stem_label }}</option>{% endfor %}</select></label>
+<label>Formato della base<select data-backing-bits{% if backing_busy %} disabled{% endif %}><option value="16">16 bit · per tastiere</option><option value="24">24 bit</option></select></label>
+<label>Velocità della base<select data-backing-speed{% if backing_busy %} disabled{% endif %}><option value="100">100% · originale</option><option value="75">75% · studio, stessa tonalità</option></select></label>
+</div>
+<button type="button" data-backing-generate{% if backing_busy %} class="disabled" disabled{% endif %}>{{ 'Generazione in corso' if backing_busy else 'Scarica completa' }}</button>
+<p data-backing-message aria-live="polite"></p>
+<div data-backing-start hidden><p>Avvio base… · Tempo <strong data-backing-start-timer>00:00</strong></p><div class="stem-progress" role="progressbar" aria-label="Avanzamento base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span style="--progress: 0%"></span><strong>0%</strong></div></div>
+{% for job in backing_jobs if job.state in ['queued','running','cancel_requested','failed','cancelled'] %}
+<div class="job-row" data-generation-job="{{ job.id }}"><p><span data-job-phase>{{ job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ job.elapsed_seconds or 0 }}" data-running="{{ 'true' if job.state in ['queued','running','cancel_requested'] else 'false' }}">00:00</strong>{% if job.error %} · <span class="error">{{ job.error }}</span>{% endif %}</p><div class="stem-progress" role="progressbar" aria-label="Avanzamento base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress or 0 }}"><span data-job-progress-bar style="--progress: {{ job.progress or 0 }}%"></span><strong data-job-progress>{{ job.progress or 0 }}%</strong></div>{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% endif %}</div>
+{% endfor %}
+{% for job in backing_jobs if job.state == 'succeeded' and job.output_available %}
+<div><p>Base senza {{ {'vocals':'voce','drums':'batteria','bass':'basso','guitar':'chitarra','piano':'pianoforte','other':'altro'}.get(job.target, job.target) }}</p><audio controls preload="none" src="/api/assets/{{ job.output_id }}/preview"></audio><a href="/api/assets/{{ job.output_id }}/export" download>Scarica WAV {{ job.bits or 24 }} bit{{ " · per tastiere" if job.bits == 16 else "" }}{{ " · studio 75%" if job.speed_percent == 75 else "" }}</a></div>
+{% endfor %}
+{% else %}<p class="sub">Per questa funzione avvia una nuova separazione: le precedenti non garantiscono la scala originale degli strumenti.</p>{% endif %}
+</section>
+{% endif %}
+</div>
 {% endif %}
 </section>
 <section class="panel-section" data-section-of="materiali" id="audio-midi" role="tabpanel" hidden><h3>MIDI dagli stem</h3>
 {% if info.get('midi_enabled') %}
-<p class="sub">Scegli una separazione, ascolta lo stem e genera le note. La forma d'onda mostra il livello reale, senza amplificare gli stem deboli. L'anteprima MIDI usa un timbro sintetico: confronta note e tempi, non il suono originale. Copie temporanee: {{ info.midi_ttl_hours }} ore.</p>
 {% set midi_runs = info.get('stem_runs', []) %}
 {% set requested_midi_run = request.query_params.get('midi_run', request.query_params.get('stem_run', '0'))|int %}
 {% set matching_midi_runs = midi_runs|selectattr('id', 'equalto', requested_midi_run)|list %}
 {% set midi_run = matching_midi_runs[0] if matching_midi_runs else (midi_runs[0] if midi_runs else none) %}
 {% if midi_run %}
-<label>Separazione da usare<select data-midi-run>{% for run in midi_runs %}<option value="{{ run.id }}" {{ 'selected' if midi_run.id == run.id }}>{{ run.label }}</option>{% endfor %}</select></label>
-{% set midi_ready = namespace(count=0) %}
-{% for stem in midi_run.media %}{% set job = info.midi_jobs.get(stem.id) %}{% if job and job.state == 'succeeded' and job.output_available %}{% set midi_ready.count = midi_ready.count + 1 %}{% endif %}{% endfor %}
-<div class="inline">{% if midi_ready.count %}<a class="button button-primary" href="/api/catalog/tracks/{{ track.id }}/midi-complete?run_id={{ midi_run.id }}" download>Scarica MIDI degli strumenti pronti</a>{% else %}<button type="button" class="button button-primary disabled" disabled aria-disabled="true">Scarica MIDI degli strumenti pronti</button>{% endif %}<span class="sub">{% if midi_ready.count %}{{ midi_ready.count }} strumenti pronti su {{ midi_run.media|length }}. Li scarichi insieme in un unico file MIDI.{% else %}Genera prima il MIDI di almeno uno strumento usando i pulsanti qui sotto.{% endif %}</span></div>
+<div class="stem-controls"><label>Separazione da usare<select data-midi-run>{% for run in midi_runs %}<option value="{{ run.id }}" {{ 'selected' if midi_run.id == run.id }}>{{ run.label }}</option>{% endfor %}</select></label></div>
+{% set midi_ready = namespace(names=[]) %}
+{% for stem in midi_run.media %}
+  {% set job = info.midi_jobs.get(stem.id) %}
+  {% if job and job.state == 'succeeded' and job.output_available %}
+    {% set midi_ready.names = midi_ready.names + [stem.stem_label or 'Stem'] %}
+  {% endif %}
+{% endfor %}
+<div class="stem-workspace midi-workspace">
+<section class="midi-export">
+  <h3>MIDI multitraccia</h3>
+  <strong>{{ midi_ready.names|length }} di {{ midi_run.media|length }} strumenti pronti</strong>
+  {% if midi_ready.names %}
+  <p class="sub">{{ midi_ready.names|join(' · ') }}</p>
+  <a class="button button-primary" href="/api/catalog/tracks/{{ track.id }}/midi-complete?run_id={{ midi_run.id }}" download>Scarica MIDI degli strumenti pronti</a>
+  {% else %}
+  <p class="sub">Genera prima il MIDI di almeno uno strumento.</p>
+  <button type="button" class="button button-primary disabled" disabled aria-disabled="true">Scarica MIDI degli strumenti pronti</button>
+  {% endif %}
+  <small class="sub">File disponibili per {{ info.midi_ttl_hours }} ore.</small>
+</section>
+<section class="midi-bank">
+<h3>Strumenti</h3>
+<p class="sub">Ascolta lo stem e genera il MIDI. L’anteprima sintetica permette di confrontare note e tempi.</p>
 <div class="midi-stems">
 {% for stem in midi_run.media %}
 {% set midi_job = info.midi_jobs.get(stem.id) %}{% set midi_busy = midi_job and midi_job.state in ['queued','running','cancel_requested'] %}
-<section class="midi-stem" data-midi-stem{% if midi_job %} data-generation-job="{{ midi_job.id }}"{% endif %}>
-<h4>{{ stem.stem_label or 'Stem' }} <span class="sub">· v{{ stem.version }}</span></h4>
+<section class="midi-stem" data-midi-stem{% if midi_busy %} data-generation-job="{{ midi_job.id }}"{% endif %}>
+<div class="midi-heading">
+  <h4>{{ stem.stem_label or 'Stem' }} <span class="sub">· v{{ stem.version }}</span></h4>
+  <span class="sub" data-waveform-status>Picco —</span>
+</div>
 <canvas class="midi-waveform" data-stem-waveform="/api/catalog/media/{{ stem.id }}/waveform?stereo=true" aria-label="Forma d'onda {{ stem.stem_label }}">Forma d'onda {{ stem.stem_label }}</canvas>
-<p class="sub" data-waveform-status>Forma d'onda in attesa…</p>
-<div class="inline midi-listen"><button type="button" class="ghost" data-midi-source="/api/catalog/media/{{ stem.id }}/preview-compact" aria-pressed="true">Stem originale</button>{% if midi_job and midi_job.preview_asset_id %}<button type="button" class="ghost" data-midi-source="/api/assets/{{ midi_job.preview_asset_id }}/preview" aria-pressed="false">Ascolta MIDI</button>{% endif %}</div>
-<audio data-midi-audio controls preload="none" src="/api/catalog/media/{{ stem.id }}/preview-compact"></audio>
-{% if stem.stem_role == 'drums' %}<p class="sub">Batteria · DrumScript: riconoscimento sperimentale di colpi e percussioni. Anteprima sintetica.</p>{% endif %}
-<div class="inline"><button type="button" data-midi-generate="{{ stem.id }}"{% if midi_busy %} disabled{% endif %}>{{ 'Rigenera MIDI' if midi_job and midi_job.state == 'succeeded' and not midi_job.output_available else 'Genera MIDI' }}</button>{% if midi_job and midi_job.output_available %}<a href="/api/assets/{{ midi_job.output_id }}/export" download>Scarica MIDI</a><span class="sub">{{ midi_job.note_count }} note</span>{% endif %}{% if midi_busy %}<button type="button" class="ghost" data-cancel="{{ midi_job.id }}">Annulla</button>{% endif %}</div>
-{% if midi_job %}
+{% set ready = midi_job and midi_job.state == 'succeeded' and midi_job.output_available %}
+<div class="midi-player">
+  <audio data-midi-audio controls preload="none" src="{% if ready and midi_job.preview_asset_id %}/api/assets/{{ midi_job.preview_asset_id }}/preview{% else %}/api/catalog/media/{{ stem.id }}/preview-compact{% endif %}"></audio>
+  {% if ready %}
+  <a href="/api/assets/{{ midi_job.output_id }}/export" download aria-label="Scarica MIDI · {{ stem.stem_label or 'Stem' }}" title="Scarica MIDI">
+    {{ download_audio_icon() }}
+  </a>
+  {% else %}
+  {% set midi_action = 'Generazione in corso' if midi_busy else ('Rigenera MIDI' if midi_job and midi_job.state == 'succeeded' else 'Genera MIDI') %}
+  <button type="button" data-midi-generate="{{ stem.id }}" aria-label="{{ midi_action }} · {{ stem.stem_label or 'Stem' }}" title="{{ midi_action }}"{% if midi_busy %} disabled{% endif %}>
+    {{ generate_audio_icon() }}
+  </button>
+  {% endif %}
+</div>
+{% if midi_busy %}
+<div class="inline"><button type="button" class="ghost" data-cancel="{{ midi_job.id }}">Annulla</button></div>
 <div class="stem-progress" role="progressbar" aria-label="Avanzamento MIDI {{ stem.stem_label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ midi_job.progress or 0 }}"><span data-job-progress-bar style="--progress: {{ midi_job.progress or 0 }}%"></span><strong data-job-progress>{{ midi_job.progress or 0 }}%</strong></div>
 <p class="sub"><span data-job-phase>{{ midi_job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ midi_job.elapsed_seconds or 0 }}" data-running="{{ 'true' if midi_busy else 'false' }}">00:00</strong>{% if midi_job.error %} · <span class="error">{{ midi_job.error }}</span>{% endif %}</p>
-{% if midi_job.state == 'succeeded' and not midi_job.output_available %}<p class="sub">MIDI scaduto: puoi rigenerarlo.</p>{% endif %}
+{% elif midi_job and midi_job.state in ['failed', 'cancelled'] %}
+<p class="sub">{{ midi_job.error or midi_job.phase }}</p>
+{% elif midi_job and midi_job.state == 'succeeded' and not ready %}
+<p class="sub">MIDI scaduto: puoi rigenerarlo.</p>
 {% endif %}
 </section>
 {% endfor %}
+</div>
+</section>
 </div>
 {% else %}<p class="empty">Separa prima gli stem nella sezione Stem.</p>{% endif %}
 {% else %}<p class="empty">MIDI disabilitato sul server (SP_MIDI_ENABLED=false).</p>{% endif %}
@@ -415,9 +423,14 @@
 {% endfor %}
 <div><dt>Copertina</dt><dd data-mp3-field="cover">{% if mp3.cover_media_id %}inclusa, {{ mp3.cover_max_px }}×{{ mp3.cover_max_px }} px{% else %}<span class="muted">nessuna copertina selezionata</span>{% endif %}</dd></div>
 </dl>
-<p class="sub">{{ mp3.bitrate_kbps }} kbit/s · tag ID3v2.{{ mp3.id3_version }}. I campi vuoti restano fuori dal file, non vengono inventati.</p>
-<div class="inline"><button type="button" data-mp3-generate="{{ mp3.media_id }}" data-mp3-has-cover="{{ 'true' if mp3.cover_media_id else 'false' }}"{% if mp3_busy %} disabled{% endif %}>Genera MP3</button>
-{% if mp3_job and mp3_job.state == 'succeeded' and mp3_job.output_available %}<a href="/api/assets/{{ mp3_job.output_id }}/export" download>Scarica MP3</a>{% endif %}</div>
+{% set mp3_ready = mp3_job and mp3_job.state == 'succeeded' and mp3_job.output_available %}
+{% set mp3_action = 'Generazione in corso' if mp3_busy else ('Rigenera MP3' if mp3_job and mp3_job.state == 'succeeded' else 'Genera MP3') %}
+<div class="mp3-actions">
+  <button type="button" data-mp3-generate="{{ mp3.media_id }}" data-mp3-has-cover="{{ 'true' if mp3.cover_media_id else 'false' }}" aria-label="{{ mp3_action }}" title="{{ mp3_action }}"{% if mp3_busy %} disabled{% endif %}>{{ generate_audio_icon() }}</button>
+  {% if mp3_ready %}
+  <a href="/api/assets/{{ mp3_job.output_id }}/export" download aria-label="Scarica MP3" title="Scarica MP3">{{ download_audio_icon() }}</a>
+  {% endif %}
+</div>
 {% if mp3_job and mp3_job.state == 'succeeded' and not mp3_job.output_available %}<p class="sub">La copia di prima è scaduta e non c'è più: generane una nuova.</p>{% endif %}
 {% if mp3_busy %}<p class="sub">Preparazione in corso. Il comando torna disponibile quando finisce.</p>{% endif %}
 {% if mp3_job %}
@@ -431,21 +444,41 @@
 {% set keyboard = info.get('keyboard_review') %}
 {% if keyboard %}
 {% set keyboard_jobs = info.jobs|selectattr('kind', 'equalto', 'keyboard_export')|selectattr('source_media_id', 'equalto', keyboard.media_id)|list %}{% set keyboard_job = keyboard_jobs[0] if keyboard_jobs else none %}{% set keyboard_busy = keyboard_job and keyboard_job.state in ['queued','running','cancel_requested'] %}
-<p>Copia WAV del master attivo v{{ keyboard.version }} per tastiere e strumenti che supportano questo formato.</p>
-<p class="sub">PCM · 44,1 kHz · 16 bit · stereo. Senza tag o copertina. Scade dopo {{ keyboard.ttl_hours }} ore e si può rigenerare.</p>
-<div class="inline"><button type="button" data-keyboard-generate="{{ keyboard.media_id }}"{% if keyboard_busy %} disabled{% endif %}>Genera WAV per tastiere</button>{% if keyboard_job and keyboard_job.state == 'succeeded' and keyboard_job.output_available %}<a href="/api/assets/{{ keyboard_job.output_id }}/export" download>Scarica WAV</a>{% endif %}</div>
+{% set keyboard_action = 'Generazione in corso' if keyboard_busy else ('Rigenera WAV per tastiere' if keyboard_job and keyboard_job.state == 'succeeded' else 'Genera WAV per tastiere') %}
+<div class="mp3-export">
+  <div class="export-row">
+    <span class="keyboard-format">PCM · 44,1 kHz · 16 bit · stereo</span>
+      <div class="mp3-actions">
+      <button type="button" data-keyboard-generate="{{ keyboard.media_id }}" aria-label="{{ keyboard_action }}" title="{{ keyboard_action }}"{% if keyboard_busy %} disabled{% endif %}>{{ generate_audio_icon() }}</button>
+      {% if keyboard_job and keyboard_job.state == 'succeeded' and keyboard_job.output_available %}
+      <a href="/api/assets/{{ keyboard_job.output_id }}/export" download aria-label="Scarica WAV" title="Scarica WAV">{{ download_audio_icon() }}</a>
+    {% endif %}
+    </div>
+  </div>
 {% if keyboard_job and keyboard_job.state == 'succeeded' and not keyboard_job.output_available %}<p class="sub">La copia precedente è scaduta: generane una nuova.</p>{% endif %}
-{% if keyboard_job %}
+{% if keyboard_job and keyboard_job.state != 'succeeded' %}
 <div class="stem-progress keyboard-progress" role="progressbar" aria-label="Avanzamento WAV per tastiere" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ keyboard_job.progress or 0 }}"><span data-keyboard-progress-bar style="--progress: {{ keyboard_job.progress or 0 }}%"></span><strong data-keyboard-progress>{{ keyboard_job.progress or 0 }}%</strong></div>
 <p class="sub"><span data-keyboard-phase>{{ keyboard_job.phase }}</span>{% if keyboard_job.error %} · <span class="error">{{ keyboard_job.error }}</span>{% endif %} · Tempo <strong data-job-timer data-seconds="{{ keyboard_job.elapsed_seconds or 0 }}" data-running="{{ 'true' if keyboard_busy else 'false' }}">00:00</strong></p>
 {% endif %}
+</div>
 {% else %}<p class="empty">Serve un master attivo: caricalo o rendilo attivo in File in lavorazione.</p>{% endif %}
 </section>
 <section class="panel-section" data-section-of="materiali" id="audio-style" role="tabpanel" hidden><h3>Style</h3>
 {% set style = info.get('music_style', {'analysis': none, 'prompt': '', 'lyrics': '', 'enabled': false}) %}{% set analysis = style.analysis %}{% set style_jobs = info.jobs|selectattr('kind', 'equalto', 'music_analysis')|list %}{% set style_job = style_jobs[0] if style_jobs else none %}{% set style_busy = style_job and style_job.state in ['queued','running','cancel_requested'] %}
-<p>Analisi locale del master attivo.</p>
+<div class="mp3-export">
 {% if not style.enabled %}<aside class="notice">Analisi musicale disattivata nella configurazione.</aside>
-{% elif style_busy %}<div class="style-progress"><div class="stem-progress" role="progressbar" aria-label="Avanzamento analisi musicale" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ style_job.progress or 0 }}"><span data-style-progress-bar style="--progress: {{ style_job.progress or 0 }}%"></span><strong data-style-progress>{{ style_job.progress or 0 }}%</strong></div><p class="sub"><span data-style-phase>{{ style_job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ style_job.elapsed_seconds or 0 }}" data-running="true">00:00</strong></p></div>
+{% else %}
+{% set style_failed = style_job and style_job.state == 'failed' %}
+<div class="export-row">
+  {% if selected_masters %}
+  {% set style_action = 'Analisi in corso' if style_busy else ('Riprova' if style_failed else ('Rianalizza master' if analysis else 'Analizza master')) %}
+  <div class="mp3-actions">
+    <button type="button" data-music-analyze aria-label="{{ style_action }}" title="{{ style_action }}"{% if style_busy %} disabled{% endif %}>{{ generate_audio_icon() }}</button>
+  </div>
+  {% elif not analysis %}<p class="empty">Seleziona prima un master attivo nel tab Audio.</p>{% endif %}
+</div>
+{% if style_failed %}<p class="error">{{ style_job.error or 'Analisi non riuscita.' }}</p>{% endif %}
+{% if style_busy %}<div class="style-progress"><div class="stem-progress" role="progressbar" aria-label="Avanzamento analisi musicale" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ style_job.progress or 0 }}"><span data-style-progress-bar style="--progress: {{ style_job.progress or 0 }}%"></span><strong data-style-progress>{{ style_job.progress or 0 }}%</strong></div><p class="sub"><span data-style-phase>{{ style_job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ style_job.elapsed_seconds or 0 }}" data-running="true">00:00</strong></p></div>
 {% elif analysis %}
 {% set tempo = analysis.get('tempo', {}) %}{% set tonality = analysis.get('tonality', {}) %}{% set atmosphere = analysis.get('atmosphere', {}) %}{% set timbre = analysis.get('timbre', {}) %}{% set production = analysis.get('production', {}) %}{% set structure = analysis.get('structure', {}) %}
 <dl class="metric-grid style-metrics">
@@ -455,164 +488,159 @@
 <div><dt>Timbro</dt><dd>{{ timbre.get('character', 'Non rilevato') }}<small>Centroide {{ timbre.get('spectral_centroid_hz', 0)|round|int }} Hz</small></dd></div>
 <div><dt>Produzione</dt><dd>{{ production.get('spatiality', 'Non rilevata') }}<small>Ampiezza stereo {{ production.get('stereo_width', '—') }}</small></dd></div>
 <div><dt>Struttura</dt><dd>{{ structure.get('sections', [])|length }} sezioni<small>{{ analysis.get('duration_seconds', '—') }} s analizzati{% if analysis.get('partial') %} · campione parziale{% endif %}</small></dd></div>
-{% set instrumentation = analysis.get('instrumentation', {}) %}<div><dt>Strumenti</dt><dd>{% if instrumentation.get('detected') %}{{ instrumentation.get('detected')|map(attribute='label')|join(', ') }}{% else %}Non classificati{% endif %}<small>{% if instrumentation.get('available') %}Demucs locale · campione {{ instrumentation.get('sample_seconds') }} s{% else %}Analisi profonda non disponibile{% endif %}</small></dd></div>
+{% set instrumentation = analysis.get('instrumentation', {}) %}<div><dt>Strumenti</dt><dd>{% if instrumentation.get('detected') %}{{ instrumentation.get('detected')|map(attribute='label')|join(', ') }}{% else %}Non classificati{% endif %}<small>{% if instrumentation.get('stem_run_id') %}Stem · Separazione #{{ instrumentation.get('stem_run_id') }}{% elif instrumentation.get('available') %}Demucs locale · campione {{ instrumentation.get('sample_seconds') }} s{% else %}Analisi profonda non disponibile{% endif %}</small></dd></div>
 </dl>
-<p class="sub">Demucs distingue famiglie ampie. “Altri elementi melodici” può includere fiati, archi o strumenti non separati: il sistema non inventa un nome specifico.</p>
-<form data-music-style-form class="style-prompt-form"><label for="music-style-prompt">Prompt per generazione musicale</label><textarea id="music-style-prompt" data-music-prompt rows="10" maxlength="4000" required>{{ style.prompt }}</textarea><div class="inline"><button type="button" class="ghost" data-music-copy="prompt">Copia prompt</button><a class="button button-ghost" href="/api/catalog/tracks/{{ track.id }}/music-style/prompt.txt" download>Scarica prompt</a></div><label for="music-style-lyrics">Lyrics / struttura strumentale</label><textarea id="music-style-lyrics" data-music-lyrics rows="12" maxlength="4000" required>{{ style.lyrics }}</textarea><div class="inline"><button type="submit">Salva prompt e struttura</button><button type="button" class="ghost" data-music-copy="lyrics">Copia lyrics</button><a class="button button-ghost" href="/api/catalog/tracks/{{ track.id }}/music-style/lyrics.txt" download>Scarica lyrics</a><button type="button" class="ghost" data-music-analyze>Rianalizza</button></div></form>
+<form data-music-style-form class="style-prompt-form">
+  {% for key, label, value in [('prompt', 'Prompt per generazione musicale', style.prompt), ('lyrics', 'Lyrics / struttura strumentale', style.lyrics)] %}
+  <div class="style-text">
+    <div class="export-row">
+      <label for="music-style-{{ key }}">{{ label }}</label>
+      <div class="mp3-actions">
+        <button type="button" data-music-copy="{{ key }}" aria-label="Copia {{ key }}" title="Copia {{ key }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>
+        </button>
+        <a href="/api/catalog/tracks/{{ track.id }}/music-style/{{ key }}.txt" download aria-label="Scarica {{ key }}" title="Scarica {{ key }}">{{ download_audio_icon() }}</a>
+      </div>
+    </div>
+    <textarea id="music-style-{{ key }}" data-music-{{ key }} rows="12" maxlength="4000" required>{{ value }}</textarea>
+  </div>
+  {% endfor %}
+  <button type="submit">Salva prompt e struttura</button>
+</form>
 {% if analysis.get('suggested_prompt') %}<aside class="notice"><strong>Nuova versione automatica disponibile</strong><p data-music-suggestion>{{ analysis.get('suggested_prompt') }}</p>{% if analysis.get('suggested_lyrics') %}<pre>{{ analysis.get('suggested_lyrics') }}</pre>{% endif %}<button type="button" data-music-adopt>Usa nuova versione</button></aside>{% endif %}
-{% else %}<p class="empty">{% if selected_masters %}Analisi non ancora disponibile.{% else %}Seleziona prima un master attivo nel tab Audio.{% endif %}</p>{% if selected_masters %}<button type="button" data-music-analyze>Analizza master</button>{% endif %}{% endif %}
-{% if style_job and style_job.state == 'failed' %}<p class="error">{{ style_job.error or 'Analisi non riuscita.' }}</p><button type="button" data-music-analyze>Riprova</button>{% endif %}
+{% endif %}
+{% endif %}
+</div>
 </section>
 {% for asset in legacy_sources %}{% if asset.storage_path %}<p>Upload legacy #{{ asset.id }}: conserva scadenza originale. <button type="button" class="ghost" data-transfer="{{ asset.id }}">Trasferisci nell'archivio persistente</button></p>{% endif %}{% endfor %}
 <div class="dossier-advance">{{ advance('release', translate('Distribution')) }}</div>
 </section>
-<section id="copertina" class="panel dossier-panel" role="tabpanel"><h2>Copertina</h2>
-<p>Seleziona una immagine della raccolta. Se non è adatta alla consegna, te lo diciamo e puoi chiedere l'adattamento a 3000×3000.</p>
-{% if info.photos %}<form id="cover-from-photo-form"><ul class="photo-grid">{% for photo in info.photos %}<li class="photo-card"><div class="photo-thumb"><label><input type="radio" name="cover-photo-source" value="{{ photo.id }}" aria-label="Usa {{ photo.caption or photo.filename }} come copertina"><img src="/api/catalog/media/{{ photo.id }}/thumbnail" width="640" height="640" alt="{{ photo.caption or photo.filename }}" loading="lazy"></label></div></li>{% endfor %}</ul><button>Usa immagine selezionata</button></form>{% else %}<p class="empty">Carica prima una foto nella sezione Immagini.</p>{% endif %}
-<details><summary>Carica una copertina già pronta</summary><form id="cover-upload-form" class="inline"><input type="hidden" name="role" value="cover"><label>File<input type="file" name="file" required></label><button>Carica nuova versione</button></form></details>
-{% set cover_jobs = info.jobs|selectattr('kind', 'equalto', 'cover_adapt')|list %}{% set cover_job = cover_jobs[0] if cover_jobs else none %}{% set cover_busy = cover_job and cover_job.state in ['queued','running','cancel_requested'] %}
-<section class="cover-work" data-cover-work>
-<h3>Adattamento</h3>
-<div class="cover-work-result" data-cover-result aria-live="polite">
-{% if cover_job and cover_job.output_media_id and cover_job.state == 'succeeded' %}<img src="/api/catalog/media/{{ cover_job.output_media_id }}/thumbnail" width="640" height="640" alt="Proposta adattata a 3000×3000" loading="lazy"><div class="inline"><button type="button" data-cover-review="keep" data-media-id="{{ cover_job.output_media_id }}">Tieni</button><button type="button" class="ghost" data-cover-review="delete" data-media-id="{{ cover_job.output_media_id }}">Elimina</button></div>{% else %}<div class="cover-work-empty">La proposta comparirà qui.</div>{% endif %}
-</div>
-<div class="stem-progress cover-work-progress" role="progressbar" aria-label="Avanzamento adattamento copertina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ cover_job.progress if cover_job and cover_job.progress is not none else 0 }}"><span data-cover-progress-bar style="--progress: {{ cover_job.progress if cover_job and cover_job.progress is not none else 0 }}%"></span><strong data-cover-progress>{{ cover_job.progress if cover_job and cover_job.progress is not none else 0 }}%</strong></div>
-<p class="sub"><span data-cover-phase>{{ cover_job.phase if cover_job else 'In attesa' }}</span> · Tempo <strong data-job-timer data-seconds="{{ cover_job.elapsed_seconds if cover_job else 0 }}" data-running="{{ 'true' if cover_busy else 'false' }}">00:00</strong></p>
-</section>
-{% set cover_media = info.media|selectattr('role', 'equalto', 'cover')|list %}
-{% if cover_media %}
-{% for media in cover_media %}<article class="catalog-file"><strong>v{{ media.version }}</strong> {{ media.filename }} · {{ (media.size_bytes / 1048576)|round(1) }} MB
-{% if media.get('selected_cover') %}<span class="state state-accepted">Copertina scelta per questa release</span>{% endif %}
-{% if media.available %}<div class="cover-preview"><img src="/api/catalog/media/{{ media.id }}/thumbnail" width="640" height="640" alt="Copertina v{{ media.version }}" loading="lazy"></div>
-<p>{{ media.technical.width }}×{{ media.technical.height }} px · {{ media.content_type }}
-{% if media.cover_delivery_ok and media.technical.get('color_profile') %}<span class="state state-accepted">Pronta per la consegna</span>
-{% elif media.cover_delivery_ok %}<span class="state">Geometria pronta, colore da verificare</span>
-{% else %}<span class="state state-failed">Non idonea per la consegna</span>{% endif %}</p>
-{% if media.technical.get('color_profile') %}<p class="sub">Colore: {{ media.technical.color_profile }}</p>
-{% else %}<p class="sub">Colore non ancora verificato: genera una proposta 3000×3000 per ottenere JPG RGB con profilo sRGB incorporato.</p>{% endif %}
-{% if media.cover_issues %}<div class="cover-notice"><strong>Immagine non adatta alla consegna</strong>
-<ul>{% for issue in media.cover_issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-<p class="sub">Serve JPG o PNG quadrato, almeno 1000 px; 3000 è la misura consigliata.</p>
-<button type="button" data-adapt-cover="{{ media.id }}"{% if cover_busy %} disabled{% endif %}>Adatta a 3000×3000</button>{% if cover_busy %}<p class="sub">Adattamento in corso. Il comando torna disponibile quando finisce.</p>{% endif %}</div>{% endif %}
-{% if media.technical.get('cover_upscale_warning') %}<p class="sub">{{ media.technical.cover_upscale_warning }}</p>{% endif %}
-<div class="inline"><a href="/api/catalog/media/{{ media.id }}/download">Scarica / verifica al 100%</a>{% if not media.get('selected_cover') %}<button type="button" class="ghost" data-select-cover="{{ media.id }}">Usa questa copertina</button>{% endif %}<button type="button" class="ghost" data-delete-media="{{ media.id }}">Elimina versione</button></div>
-<details class="cover-editor" data-cover-editor="{{ media.id }}"><summary>Scegli tu il ritaglio</summary><form class="catalog-grid" data-cover-adapt-form data-cover-media="{{ media.id }}"><div class="cover-editor-stage catalog-wide"><img src="/api/catalog/media/{{ media.id }}/download" alt="Anteprima ritaglio copertina v{{ media.version }}"></div><label>Composizione<select name="mode"><option value="crop">Ritaglia e riempi</option><option value="contain">Mantieni tutta la foto</option></select></label><label>Colore margini<input type="color" name="background" value="#181b24"></label><label>Posizione orizzontale<input type="range" name="focal_x" min="0" max="1" step="0.01" value="0.5"></label><label>Posizione verticale<input type="range" name="focal_y" min="0" max="1" step="0.01" value="0.5"></label><label>Zoom<input type="range" name="zoom" min="1" max="4" step="0.05" value="1"><output data-cover-zoom>1.00×</output></label><p class="sub">Anteprima geometrica. Il nuovo JPG rimuove EXIF/GPS; l'originale resta invariato.</p><button{% if cover_busy %} disabled{% endif %}>Genera proposta</button></form></details>
-{% else %}<span class="error">Eliminato / non disponibile</span>{% endif %}</article>{% endfor %}
-{% else %}<p class="empty">Nessuna copertina caricata.</p>{% endif %}
-{% if legacy_artwork %}<p>Copertina caricata dal vecchio percorso guidato:</p>
-<div class="cover-preview"><img src="/api/tracks/{{ track.id }}/artwork" alt="Copertina legacy"></div>
-{% if legacy_artwork_info %}<p>{{ legacy_artwork_info.width }}×{{ legacy_artwork_info.height }} px · {{ legacy_artwork_info.content_type }}
-{% if legacy_artwork_info.ok %}<span class="state state-accepted">Pronta per la consegna</span>
-{% else %}<span class="state state-failed">Non idonea per la consegna</span>{% endif %}</p>
-{% if not legacy_artwork_info.ok %}<p class="sub">Per la consegna serve JPG o PNG quadrato, almeno 1000 px (3000 consigliati).</p>{% endif %}
-{% endif %}
-<button type="button" class="ghost" data-transfer-artwork>Trasferisci nell'archivio persistente</button>{% endif %}
-<div class="dossier-advance">{{ advance('video', 'Video') }}</div>
-</section>
-<section id="foto" class="panel dossier-panel" role="tabpanel"><h2>Immagini</h2>
-<form id="photo-upload-form" class="inline"><input type="hidden" name="role" value="photo"><label>Foto<input type="file" name="file" accept="image/jpeg,image/png,image/webp" required></label><button>Aggiungi alla collezione</button></form>
-{% if info.photos %}
-<ul class="photo-grid" id="photo-grid">
-{% for photo in info.photos %}
-<li class="photo-card" data-photo-card="{{ photo.id }}">
-<div class="photo-thumb"><img src="/api/catalog/media/{{ photo.id }}/thumbnail" width="640" height="640" alt="{{ photo.caption or photo.filename }}" loading="lazy"></div>
-<div class="inline">
-<button type="button" class="ghost" data-delete-media="{{ photo.id }}">Elimina</button>
-</div>
-</li>
-{% endfor %}
-</ul>
-{% else %}<p class="empty">Nessuna foto caricata.</p>{% endif %}
-<div class="dossier-advance">{{ advance('copertina', 'Copertina') }}{{ advance('video', 'Video') }}</div>
-</section>
-<section id="video" class="panel dossier-panel" role="tabpanel"><h2>Video</h2>
-<div class="section-index" data-section-index="video-sections" role="tablist" aria-label="Strumenti video"><button type="button" role="tab" data-section="video-files" aria-controls="video-files" aria-selected="true">Video e Canvas</button><button type="button" role="tab" data-section="video-promotion" aria-controls="video-promotion" aria-selected="false">Video promozionale</button><button type="button" role="tab" data-section="video-youtube" aria-controls="video-youtube" aria-selected="false">YouTube</button></div>
-<section class="panel-section" data-section-of="video-sections" id="video-files" role="tabpanel">
-<form id="video-upload-form" class="inline"><label>Tipo<select name="role"><option value="video">Video autore (max 120 s)</option><option value="canvas">Canvas pronto</option></select></label><label>File<input type="file" name="file" required></label><button>Carica</button><div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Avanzamento caricamento video o Canvas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div></form>
-{# Sta qui e non nei crediti (SIP-0051): e' cio' che permette di dichiarare
-   completo questo tab senza un Canvas, quindi si compila guardando questo. #}
-<form id="canvas-skip-form" class="inline"><label>Motivo per saltare il Canvas, se previsto<input name="canvas_skip_reason" value="{{ catalog.canvas_skip_reason }}" maxlength="1000" placeholder="Es. nessun Canvas per questa uscita"></label><button type="submit">Salva</button></form>
-<p class="sub">Canvas: MP4, 3–8 secondi, 9:16, altezza 720–1080 px. L'audio, se presente, viene riprodotto muto da Spotify. Fuori da durata o altezza: carica il video direttamente da Spotify for Artists sull'app mobile, che permette di tagliarlo e adattarlo; da web non è possibile.</p>
-{% set video_media = info.media|selectattr('role', 'in', ['video', 'canvas'])|list %}
+{% include '_cover_studio.html' %}
+<section id="video" class="panel dossier-panel" role="tabpanel">
+{% if not selected_masters %}<p>Per i video con audio serve il master. Puoi già preparare il Canvas. {{ advance('file','Apri Audio') }}</p>{% endif %}
+<div class="section-index" data-section-index="video-sections" role="tablist" aria-label="Strumenti video"><button type="button" role="tab" data-section="video-promotion" aria-controls="video-promotion" aria-selected="true">Video promozionale</button><button type="button" role="tab" data-section="video-youtube" aria-controls="video-youtube" aria-selected="false">YouTube</button><button type="button" role="tab" data-section="video-files" aria-controls="video-files" aria-selected="false">Canvas</button></div>
+<form id="visual-upload" hidden><input type="hidden" name="role"><input type="file" name="file" hidden aria-label="Aggiungi file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"><button type="submit" hidden>Carica</button>
+<div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Caricamento materiale" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div>
+</form>
+<section class="panel-section" data-section-of="video-sections" id="video-files" role="tabpanel" hidden>
+{% set video_media = info.media|selectattr('role', 'in', ['video', 'canvas'])|rejectattr('technical.promo_video', 'defined')|rejectattr('technical.youtube_video', 'defined')|list %}
+{% set generated_canvases = video_media|selectattr('role', 'equalto', 'canvas')|selectattr('available')|selectattr('technical.canvas_recipe', 'defined')|list %}
 {% set has_canvas = video_media|selectattr('role', 'equalto', 'canvas')|selectattr('available')|list %}
-{# Dice cosa manca, non solo che manca qualcosa (SIP-0056). #}
-{% if not has_canvas and not catalog.canvas_skip_reason %}
-<p class="notice-warn">Manca il Canvas per la consegna: carica un file verticale 9:16, dichiara qui sopra perché lo salti, oppure usa come Canvas un video già caricato.</p>
-{% endif %}
-{% if video_media %}
-{% for media in video_media %}<article class="catalog-file"><strong>{{ media.role }} · v{{ media.version }}</strong> {{ media.filename }} · {{ (media.size_bytes / 1048576)|round(1) }} MB
-{% if media.available %}<div class="inline"><a href="/api/catalog/media/{{ media.id }}/download">Scarica</a><button type="button" class="ghost" data-delete-media="{{ media.id }}">Elimina versione</button></div>
-{% if media.role == 'canvas' %}<video class="clip-preview" controls muted loop playsinline preload="metadata" src="/api/catalog/media/{{ media.id }}/preview"></video><p>Rivedi movimento e chiusura del loop prima dell'approvazione del pacchetto.</p>{% if media.technical.canvas_warning %}<p class="sub">{{ media.technical.canvas_warning }}</p>{% endif %}{% endif %}
-{% if media.role == 'video' %}<video class="clip-preview" controls loop playsinline preload="metadata" src="/api/catalog/media/{{ media.id }}/preview"></video>
-{% if media.canvas_eligible %}<div class="inline"><button type="button" class="ghost" data-media-role="canvas" data-media-id="{{ media.id }}">Usa come Canvas</button><span class="sub">Rispetta il profilo Canvas: diventa Canvas senza ricaricarlo.</span></div>
-{% else %}<p class="sub">Non utilizzabile come Canvas: {{ media.canvas_reason }}</p>{% endif %}{% endif %}
-{% if media.technical.duration >= 3 %}
-<details class="canvas-adapter"><summary>Adatta a Canvas</summary>
-<form class="stack" data-canvas-adapt="{{ media.id }}" data-duration="{{ media.technical.duration }}">
-<p class="sub">Nuovo MP4 verticale muto 576×1024. L'originale resta conservato.</p>
-<label>Inizio estratto · <output data-adapt-start>0.0 s</output><input name="start" type="range" min="0" max="{{ [media.technical.duration - 6, 0]|max }}" step="0.1" value="0"></label>
-<label>Durata<select name="duration">{% for seconds in range(3, 9) if seconds <= media.technical.duration %}<option value="{{ seconds }}" {{ 'selected' if seconds == [6, media.technical.duration|int]|min }}>{{ seconds }} secondi</option>{% endfor %}</select></label>
-<label>Adattamento<select name="mode"><option value="crop">Ritaglia e riempi 9:16</option><option value="contain">Mantieni tutto con margini neri</option></select></label>
-<label>Posizione orizzontale<input name="focal_x" type="range" min="0" max="1" step="0.01" value="0.5"></label>
-<label>Posizione verticale<input name="focal_y" type="range" min="0" max="1" step="0.01" value="0.5"></label>
-<div style="width:min(100%,288px);aspect-ratio:9/16;overflow:hidden;background:#000"><video data-adapt-preview muted playsinline preload="none" src="/api/catalog/media/{{ media.id }}/preview" style="display:block;width:100%;height:100%;object-fit:cover"></video></div>
-<div class="inline"><button type="submit">Genera Canvas</button><button type="button" data-adapt-play>Anteprima estratto</button></div><p data-form-error class="error" hidden></p>
-</form></details>
-{% endif %}
-{% if media.role == 'canvas' %}<div class="inline"><button type="button" class="ghost" data-media-role="video" data-media-id="{{ media.id }}">Non è un Canvas</button></div>{% endif %}
-{% else %}<span class="error">Eliminato / non disponibile</span>{% endif %}</article>{% endfor %}
-{% else %}<p class="empty">Nessun video o Canvas ancora.</p>{% endif %}
+{% set sources = video_media|selectattr('available')|reject('in', generated_canvases)|list %}
+<div class="canvas-setup">
+  <header>
+    <h3>Canvas Spotify</h3>
+    {% if catalog.canvas_skip_reason %}<span>Consegna senza Canvas</span>
+    {% elif has_canvas %}<span>Canvas disponibile</span>
+    {% else %}<span class="sub">Manca il Canvas per la consegna</span>{% endif %}
+  </header>
+  <form id="video-upload-form">
+    <fieldset>
+      <legend>Quale file vuoi caricare?</legend>
+      <label><input type="radio" name="role" value="canvas" checked>Canvas pronto</label>
+      <label><input type="radio" name="role" value="video">Video da adattare</label>
+    </fieldset>
+    <p class="sub canvas-spec">MP4 verticale 9:16 · 3–8 secondi · Altezza 720–1080 px</p>
+    <p class="sub video-spec">Video fino a 120 secondi. Dopo il caricamento scegli l’estratto e il ritaglio.</p>
+    <div class="canvas-file"><input type="file" name="file" aria-label="File video" accept="video/mp4,video/quicktime" required><button type="submit">Carica</button></div>
+    <div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Avanzamento caricamento video o Canvas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div>
+  </form>
+  <details{% if catalog.canvas_skip_reason %} open{% endif %}>
+    <summary>Prosegui senza Canvas</summary>
+    <form id="canvas-skip-form" class="canvas-file">
+      <label>Motivo<input type="text" name="canvas_skip_reason" value="{{ catalog.canvas_skip_reason }}" maxlength="1000" placeholder="Es. Nessun Canvas per questa uscita"{% if not catalog.canvas_skip_reason %} required{% endif %}></label>
+      <button type="submit">Salva</button>
+    </form>
+    {% if catalog.canvas_skip_reason %}<p class="sub">Per includere il Canvas nella consegna, cancella il motivo e salva.</p>{% endif %}
+  </details>
+</div>
 {% for job in info.jobs if job.kind == 'canvas_adapt' and job.state in ['queued','running','cancel_requested','failed','cancelled'] %}
 <div class="job-row" data-generation-job="{{ job.id }}"><p><span data-job-phase>{{ job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ job.elapsed_seconds or 0 }}" data-running="{{ 'true' if job.state in ['queued','running','cancel_requested'] else 'false' }}">00:00</strong>{% if job.error %} · <span class="error">{{ job.error }}</span>{% endif %}</p><div class="stem-progress" role="progressbar" aria-label="Adattamento Canvas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress or 0 }}"><span data-job-progress-bar style="--progress:{{ job.progress or 0 }}%"></span><strong data-job-progress>{{ job.progress or 0 }}%</strong></div>{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% endif %}</div>
 {% endfor %}
+{% if generated_canvases or sources %}
+<h3>Video e Canvas</h3>
+<div class="canvas-sources" role="group" aria-label="Video caricati e Canvas generati">
+{% for media in generated_canvases + sources %}
+{% set generated = media in generated_canvases %}
+{% set kind = 'Canvas generato' if generated else ('Canvas caricato' if media.role == 'canvas' else 'Video caricato') %}
+<article class="video-result" aria-label="{{ kind }} · v{{ media.version }}">
+  <strong>{{ kind }}</strong>
+  <video class="clip-preview" controls playsinline preload="metadata" {% if media.role == 'canvas' %}muted {% endif %}loop src="/api/catalog/media/{{ media.id }}/preview" aria-label="{{ kind }} · v{{ media.version }}"></video>
+  {{ video_actions(media, kind, "") }}
+  <small>{{ media.filename }} · {{ (media.size_bytes / 1048576)|round(1) }} MB</small>
+  {% if media.role == 'canvas' and media.technical.get('canvas_warning') %}<p class="sub">Da adattare</p>{% endif %}
+  {% if media.role == 'video' %}
+{% if media.canvas_eligible %}<div class="inline"><button type="button" class="ghost" data-media-role="canvas" data-media-id="{{ media.id }}">Usa come Canvas</button></div>
+{% else %}<p class="sub">Non utilizzabile come Canvas</p>{% endif %}{% endif %}
+{% if not generated and media.technical.duration >= 3 %}
+<details class="canvas-adapter"><summary>Adatta a Canvas</summary>
+<form class="art-workspace" data-canvas-adapt="{{ media.id }}" data-duration="{{ media.technical.duration }}">
+  <div class="canvas-stage">
+    <video data-adapt-preview muted playsinline preload="none" src="/api/catalog/media/{{ media.id }}/preview" aria-label="Anteprima Canvas 9:16"></video>
+    <button type="button" class="ghost" data-adapt-play>Anteprima estratto</button>
+  </div>
+  <div class="canvas-tools stack">
+    <label>Inizio estratto <output data-adapt-start>0.0 s</output><input name="start" type="range" min="0" max="{{ [media.technical.duration - 6, 0]|max }}" step="0.1" value="0"></label>
+    <label>Durata<select name="duration">{% for seconds in range(3, 9) if seconds <= media.technical.duration %}<option value="{{ seconds }}" {{ 'selected' if seconds == [6, media.technical.duration|int]|min }}>{{ seconds }} secondi</option>{% endfor %}</select></label>
+    <label>Adattamento<select name="mode"><option value="crop">Ritaglia e riempi 9:16</option><option value="contain">Mantieni tutto con margini neri</option></select></label>
+    <label>Posizione orizzontale<input name="focal_x" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <label>Posizione verticale<input name="focal_y" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <div class="canvas-actions"><small>MP4 · 576 × 1024 · Senza audio</small><button type="submit">Genera Canvas</button></div>
+    <p data-form-error class="error" hidden></p>
+  </div>
+</form></details>
+{% endif %}
+</article>{% endfor %}
+</div>
+{% endif %}
 </section>
-<section class="panel-section" data-section-of="video-sections" id="video-promotion" role="tabpanel" hidden>
-<h3>Video promozionale</h3>
-<p class="sub">MP4 temporanei: scadono dopo 24 ore e si possono rigenerare. Immagini, testi e impostazioni restano salvati.</p>
-<p class="sub">Scegli estratto, immagine centrale e sfondo. L’anteprima si aggiorna subito; il comando finale crea l’MP4 verticale con spettro e bordo a tempo.</p>
+<section class="panel-section" data-section-of="video-sections" id="video-promotion" role="tabpanel">
 {% set promo_jobs = info.jobs|selectattr('kind', 'equalto', 'promo_video')|list %}{% set promo_job = promo_jobs[0] if promo_jobs else none %}{% set promo_busy = promo_job and promo_job.state in ['queued','running','cancel_requested'] %}
 <form class="promo-video-builder" data-promo-video-form data-busy="{{ 'true' if promo_busy else 'false' }}">
-<div class="promo-video-step"><strong>1 · Estratto audio</strong>
-{% if selected_masters %}{% set promo_master = selected_masters[0] %}{% set promo_duration = promo_master.technical.duration|float %}
-<canvas class="promo-waveform" width="900" height="150" data-promo-waveform="/api/catalog/media/{{ promo_master.id }}/waveform" aria-label="Forma d'onda del master"></canvas>
-<audio controls preload="metadata" data-promo-audio src="/api/catalog/media/{{ promo_master.id }}/preview">Il browser non supporta l'ascolto.</audio>
-<label class="promo-start-control"><span>Inizio estratto</span><output data-promo-start-label>00:00.0</output><input type="range" min="0" max="{{ [promo_duration - 6, 0]|max }}" step="0.1" value="0" data-promo-start></label>
-<fieldset class="promo-options"><legend>Durata</legend>{% for seconds in range(6, 16) %}<label><input type="radio" name="promo_duration" value="{{ seconds }}" {{ 'checked' if seconds == 15 }}><span>{{ seconds }} s</span></label>{% endfor %}</fieldset>
-<p class="sub">Intervallo: <strong data-promo-range-label>00:00.0–00:15.0</strong></p>
-{% else %}<p class="empty">Seleziona prima un master nel tab Audio.</p>{% endif %}</div>
+<article><div class="studio-row"><h3>1 · Scegli i materiali</h3><button type="button" class="ghost" data-add-visual>＋ Aggiungi file</button></div>
 {% set image_state = namespace(count=0, first_url='', first_alt='') %}{% set promo_images = info.publish_material.media|selectattr('role', 'in', ['photo','cover'])|list %}{% for clip in info.media if clip.available and clip.role in ['canvas','video'] and not clip.technical.get('promo_video') and not clip.technical.get('youtube_video') %}{% set _ = promo_images.append(clip) %}{% endfor %}
-<fieldset class="promo-video-step promo-image-choice"><legend>2 · Immagini, video e Canvas</legend><p class="sub">Scegli un elemento centrale: immagine, video o Canvas. Lo sfondo sfocato è facoltativo e usa una immagine. Senza sfondo il video resta nero.</p><ul class="publish-gallery promo-thumb-grid">
+<fieldset class="studio-gallery"><legend>Immagini, video e Canvas</legend><ul class="publish-gallery promo-thumb-grid">
 {% for media in promo_images %}{% set image_state.count = image_state.count + 1 %}{% if image_state.count == 1 %}{% set image_state.first_url = '/api/catalog/media/' ~ media.id ~ '/thumbnail' %}{% set image_state.first_alt = media.filename %}{% endif %}<li class="publish-item promo-thumb{{ ' is-central' if image_state.count == 1 }}" title="{{ media.filename }}"><img src="/api/catalog/media/{{ media.id }}/thumbnail" width="320" height="320" alt="{{ media.get('label') or ('Canvas' if media.role == 'canvas' else 'Video') }}: {{ media.filename }}" loading="lazy"><strong>{{ media.get('label') or ('Canvas' if media.role == 'canvas' else 'Video') }}</strong><span class="sub">{% if media.width %}{{ media.width }}×{{ media.height }}{% else %}{{ media.filename }}{% endif %}</span><select data-promo-image-role data-media-id="{{ media.id }}" data-promo-preview-url="/api/catalog/media/{{ media.id }}/thumbnail"{% if media.role in ['video','canvas'] %} data-promo-video-url="/api/catalog/media/{{ media.id }}/preview" data-width="{{ media.technical.width }}" data-height="{{ media.technical.height }}"{% endif %} data-preview-alt="{{ media.filename }}" aria-label="Ruolo di {{ media.filename }}"><option value="none">Non usare</option><option value="central" {{ 'selected' if image_state.count == 1 }}>Elemento centrale</option>{% if media.role not in ['video','canvas'] %}<option value="background">Sfondo sfocato</option>{% endif %}</select></li>{% endfor %}
-</ul>{% if image_state.count == 0 %}<p class="empty">Carica prima una immagine o una copertina.</p>{% endif %}</fieldset>
-<fieldset class="promo-video-step"><legend>3 · Pulsante Spotify</legend><div class="promo-gradient-list">
+</ul>{% if image_state.count == 0 %}<p class="empty">Aggiungi un’immagine, un video o un Canvas.</p>{% endif %}</fieldset>
+<h3>2 · Personalizza</h3>
+<label>Titolo sul video<input type="text" name="promo_title" maxlength="100" value="{{ info.get('promo_title', track.title[:100]) }}"></label>
+<label>Testo del pulsante<input type="text" name="promo_cta_text" value="{{ info.promo_cta_text }}" maxlength="40" required></label>
+{% if selected_masters %}{% set promo_master = selected_masters[0] %}{% set promo_duration = promo_master.technical.duration|float %}
+<label class="promo-start-control"><span>Inizio estratto · </span><output data-promo-start-label>00:00.0</output><input type="range" min="0" max="{{ [promo_duration - 6, 0]|max }}" step="0.1" value="0" data-promo-start></label>
+<label>Durata · <output data-promo-seconds>15 s</output><input type="range" name="promo_duration" min="6" max="15" step="1" value="15"></label>
+{% endif %}
+<details><summary>Colore del pulsante e sfocatura</summary>
+<fieldset class="promo-video-step"><legend>Pulsante Spotify</legend><div class="promo-gradient-list">
 <label><input type="radio" name="promo_gradient" value="spotify" data-gradient-start="#1ED760" data-gradient-end="#0B8F55" checked><span class="promo-gradient-swatch" style="--gradient-start:#1ED760;--gradient-end:#0B8F55"></span>Spotify</label>
 <label><input type="radio" name="promo_gradient" value="sunset" data-gradient-start="#FF8A00" data-gradient-end="#E52E71"><span class="promo-gradient-swatch" style="--gradient-start:#FF8A00;--gradient-end:#E52E71"></span>Tramonto</label>
 <label><input type="radio" name="promo_gradient" value="violet" data-gradient-start="#7C3AED" data-gradient-end="#DB2777"><span class="promo-gradient-swatch" style="--gradient-start:#7C3AED;--gradient-end:#DB2777"></span>Viola</label>
 <label><input type="radio" name="promo_gradient" value="ocean" data-gradient-start="#06B6D4" data-gradient-end="#2563EB"><span class="promo-gradient-swatch" style="--gradient-start:#06B6D4;--gradient-end:#2563EB"></span>Oceano</label>
-</div><label>Testo del pulsante<input type="text" name="promo_cta_text" value="{{ info.promo_cta_text }}" maxlength="40" required></label></fieldset>
-<label>Sfocatura sfondo · <output data-promo-blur-value>{{ info.promo_background_blur }}</output><input type="range" name="promo_background_blur" min="0" max="60" step="1" value="{{ info.promo_background_blur }}"{% if promo_busy %} disabled{% endif %}></label>
-<div class="promo-video-step promo-preview-step"><strong>4 · Anteprima</strong><div class="promo-layout-preview" data-promo-layout-preview style="--promo-gradient-start:#1ED760;--promo-gradient-end:#0B8F55"><div class="promo-preview-backdrop" data-promo-preview-backdrop></div><div class="promo-preview-content"><strong class="promo-preview-artist">{{ catalog.artist or 'Artista da indicare' }}</strong><div class="promo-preview-stage"><div class="promo-preview-cover"><video data-promo-preview-video muted loop playsinline preload="metadata" style="display:none"></video><img data-promo-preview-image src="{{ image_state.first_url }}" alt="{{ image_state.first_alt }}"></div></div><strong class="promo-preview-title">{{ track.title }}</strong><div class="promo-preview-spectrum" aria-hidden="true">{% for bar in range(18) %}<i style="--bar:{{ 25 + (bar * 17) % 70 }}%"></i>{% endfor %}</div><span class="promo-preview-cta">LISTEN TO SPOTIFY</span></div></div><p class="sub">Anteprima grafica immediata. Nel video finale spettro e bordo seguono il master.</p></div>
-<div class="promo-video-step"><strong>5 · Generazione</strong><button type="submit" {% if promo_busy or not selected_masters or image_state.count == 0 %}disabled{% endif %}>Genera video</button></div>
+</div></fieldset><label>Sfocatura sfondo · <output data-promo-blur-value>{{ info.promo_background_blur }}</output><input type="range" name="promo_background_blur" min="0" max="60" step="1" value="{{ info.promo_background_blur }}"{% if promo_busy %} disabled{% endif %}></label>
+</details></article>
+<aside class="studio-preview"><h3>Anteprima</h3><small>9:16 · Video promozionale</small>
+<div class="promo-layout-preview" data-promo-layout-preview style="--promo-gradient-start:#1ED760;--promo-gradient-end:#0B8F55"><div class="promo-preview-backdrop" data-promo-preview-backdrop></div><div class="promo-preview-content"><strong class="promo-preview-artist">{{ catalog.artist or 'Artista da indicare' }}</strong><div class="promo-preview-stage"><div class="promo-preview-cover"><video data-promo-preview-video muted loop playsinline preload="metadata" style="display:none"></video><img data-promo-preview-image src="{{ image_state.first_url }}" alt="{{ image_state.first_alt }}"></div></div><strong class="promo-preview-title">{{ info.get('promo_title', track.title[:100]) }}</strong><div class="promo-preview-spectrum" aria-hidden="true">{% for bar in range(18) %}<i style="--bar:{{ 25 + (bar * 17) % 70 }}%"></i>{% endfor %}</div><span class="promo-preview-cta">LISTEN TO SPOTIFY</span></div></div>
+{% if selected_masters %}
+<audio controls preload="metadata" data-promo-audio src="/api/catalog/media/{{ promo_master.id }}/preview">Il browser non supporta l'ascolto.</audio>
+<p class="sub">Intervallo: <strong data-promo-range-label>00:00.0–00:15.0</strong></p>
+<details><summary>Forma d’onda</summary><canvas class="promo-waveform" width="900" height="150" data-promo-waveform="/api/catalog/media/{{ promo_master.id }}/waveform" aria-label="Forma d'onda del master"></canvas></details>
+{% endif %}</aside>
+<footer><span>MP4 · 1080 × 1920 · Disponibile per 24 ore</span><button type="submit" {% if promo_busy or not selected_masters or image_state.count == 0 %}disabled{% endif %}>Genera video</button></footer>
 </form>
-<div class="promo-video-result" data-promo-result>
+<div data-promo-result>
 <div data-promo-progress-wrap {% if not promo_busy %}hidden{% endif %}><div class="stem-progress" role="progressbar" aria-label="Avanzamento video promozionale" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ promo_job.progress or 0 if promo_job else 0 }}"><span data-promo-progress-bar style="--progress: {{ promo_job.progress or 0 if promo_job else 0 }}%"></span><strong data-promo-progress>{{ promo_job.progress or 0 if promo_job else 0 }}%</strong></div><p><span data-promo-phase>{{ promo_job.phase if promo_job else 'Avvio generazione…' }}</span> · Tempo <strong data-job-timer data-seconds="{{ promo_job.elapsed_seconds or 0 if promo_job else 0 }}" data-running="{{ 'true' if promo_busy else 'false' }}">00:00</strong></p></div>
 {% if promo_job and promo_job.error and not promo_busy %}<p class="error">{{ promo_job.error }}</p>{% endif %}
-{% if info.promo_videos %}{% set featured_promo = info.promo_videos[0] %}<video controls playsinline preload="metadata" data-promo-featured src="/api/catalog/media/{{ featured_promo.id }}/preview"></video><div class="inline" data-promo-featured-actions><a href="/api/catalog/media/{{ featured_promo.id }}/download" data-promo-download>Scarica MP4</a><button type="button" class="ghost" data-delete-media="{{ featured_promo.id }}" data-promo-delete>Elimina</button></div>
-{% if info.promo_videos|length > 1 %}<div class="promo-video-gallery" aria-label="Minivideo precedenti">{% for video in info.promo_videos[1:] %}<article><button type="button" class="promo-video-thumb" data-promo-select="{{ video.id }}" aria-label="Mostra minivideo {{ loop.index + 1 }}"><video muted playsinline preload="metadata" src="/api/catalog/media/{{ video.id }}/preview"></video></button><button type="button" class="ghost" data-delete-media="{{ video.id }}">Elimina</button></article>{% endfor %}</div>{% endif %}
+{% if info.promo_videos %}{{ video_cards(info.promo_videos, 'promozionale') }}
 {% elif not promo_busy %}<p class="empty">Il video generato comparirà qui.</p>{% endif %}
 </div>
 </section>
 <section class="panel-section" data-section-of="video-sections" id="video-youtube" role="tabpanel" hidden>
-<h3>YouTube · Brano completo</h3>
-<p class="sub">MP4 temporanei: scadono dopo 24 ore e si possono rigenerare. Immagini, testi e impostazioni restano salvati.</p>
-<p class="sub">Intero master attivo, sfondo sfocato, bordo a tempo e spettro live. Scegli una scena unica oppure una sequenza di immagini e Video / Canvas. Il bordo segue le proporzioni del Video / Canvas, senza bande nere aggiunte. MP4 1080p orizzontale con audio. Scarica e carica sul tuo canale YouTube.</p>
 {% set youtube_settings = info.get('youtube_settings', {}) %}
 {% set youtube_jobs = info.jobs|selectattr('kind', 'equalto', 'youtube_video')|list %}
 {% set youtube_busy = youtube_jobs|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
 {% set youtube_images = info.publish_material.media|selectattr('role', 'in', ['photo','cover'])|list %}
 {% set youtube_canvases = [] %}{% for clip in info.media if clip.available and clip.role in ['canvas','video'] and not clip.technical.get('promo_video') and not clip.technical.get('youtube_video') %}{% set _ = youtube_canvases.append(clip) %}{% endfor %}
-<form data-youtube-form data-busy="{{ 'true' if youtube_busy else 'false' }}" class="stack" data-artist="{{ catalog.artist or 'Artista' }}" data-title="{{ track.title }}">
-{% if not selected_masters %}<p class="empty">Seleziona prima un master nel tab Audio.</p>{% else %}<p>Audio: {{ selected_masters[0].filename }} · {{ selected_masters[0].technical.duration|round(1) }} secondi, dall'inizio alla fine.</p>{% endif %}
+<form data-youtube-form data-busy="{{ 'true' if youtube_busy else 'false' }}" class="video-studio" data-artist="{{ catalog.artist or 'Artista' }}" data-title="{{ track.title }}">
+<article><div class="studio-row"><h3>1 · Scegli i materiali</h3><button type="button" class="ghost" data-add-visual>＋ Aggiungi file</button></div>
 <label>Sequenza<select name="sequence"{% if youtube_busy %} disabled{% endif %}>
 {% set sequence = youtube_settings.get('sequence') or ('image_canvas_image' if youtube_settings.get('canvas_id') else 'single') %}
 <option value="single" {{ 'selected' if sequence in ['single','images'] }}>1 · Una scena: immagine oppure Video / Canvas</option>
@@ -620,55 +648,74 @@
 <option value="canvas_image" {{ 'selected' if sequence == 'canvas_image' }}>3 · Video / Canvas → Immagine</option>
 <option value="image_canvas_image" {{ 'selected' if sequence == 'image_canvas_image' }}>4 · Immagine → Video / Canvas → Immagine</option>
 </select></label>
-<p class="sub">Sfondo sfocato facoltativo in tutte le sequenze. Immagine iniziale: 15 secondi. Immagine finale: ultimi 10 secondi. Una scena dura tutto il brano.</p>
-<fieldset{% if youtube_busy %} disabled{% endif %}><legend>1 · Immagini e Video / Canvas</legend>
+<fieldset class="studio-gallery"{% if youtube_busy %} disabled{% endif %}><legend>Immagini e Video / Canvas</legend>
 <ul class="publish-gallery">
 {% for image in youtube_images %}<li class="publish-item"><img src="/api/catalog/media/{{ image.id }}/thumbnail" width="320" height="320" alt="{{ image.filename }}" loading="lazy"><strong>{{ image.label }}</strong><label>Usa come<select data-youtube-image="{{ image.id }}" data-image-url="/api/catalog/media/{{ image.id }}/thumbnail"><option value="">Non usare</option><option value="central" {{ 'selected' if image.id == youtube_settings.get('image_id') or (not youtube_settings.get('image_id') and loop.first) }}>Immagine iniziale</option><option value="background" {{ 'selected' if image.id == youtube_settings.get('background_image_id') }}>Sfondo sfocato</option><option value="final" {{ 'selected' if image.id == youtube_settings.get('final_image_id') }}>Immagine finale</option></select></label></li>{% else %}<li class="empty">Nessuna immagine disponibile: puoi usare un Video / Canvas come scena unica.</li>{% endfor %}
 
 {% for clip in youtube_canvases %}<li class="publish-item"><img src="/api/catalog/media/{{ clip.id }}/thumbnail" width="320" height="320" alt="{{ clip.role }}: {{ clip.filename }}" loading="lazy"><strong>{{ 'Video / Canvas' if clip.role == 'canvas' else 'Video' }}</strong><label>Usa come<select data-youtube-image="{{ clip.id }}" data-video-url="/api/catalog/media/{{ clip.id }}/preview" data-poster-url="/api/catalog/media/{{ clip.id }}/thumbnail" data-video-width="{{ clip.technical.width }}" data-video-height="{{ clip.technical.height }}"><option value="">Non usare</option><option value="canvas" {{ 'selected' if clip.id == youtube_settings.get('canvas_id') }}>Video / Canvas centrale</option></select></label></li>{% endfor %}
 </ul></fieldset>
+<h3>2 · Personalizza</h3>
+<div class="stack"><label>Colore testo, bordo e spettro<input type="color" name="color" value="{{ youtube_settings.get('color', '#FFFFFF') }}"{% if youtube_busy %} disabled{% endif %}></label><label>Titolo nel video<input name="overlay_title" maxlength="255" value="{{ youtube_settings.get('title', track.title) if youtube_settings.get('show_title', true) else '' }}" placeholder="Lascia vuoto per non mostrare il titolo"{% if youtube_busy %} disabled{% endif %}></label></div>
 <label>Sfocatura sfondo · <output data-youtube-blur-value>{{ youtube_settings.get('background_blur', 28) }}</output><input type="range" name="background_blur" min="0" max="60" step="1" value="{{ youtube_settings.get('background_blur', 28) }}"{% if youtube_busy %} disabled{% endif %}></label>
-<div class="stack"><label>2 · Colore testo, bordo e spettro<input type="color" name="color" value="{{ youtube_settings.get('color', '#FFFFFF') }}"{% if youtube_busy %} disabled{% endif %}></label><label>Titolo nel video<input name="overlay_title" maxlength="255" value="{{ youtube_settings.get('title', track.title) if youtube_settings.get('show_title', true) else '' }}" placeholder="Lascia vuoto per non mostrare il titolo"{% if youtube_busy %} disabled{% endif %}></label></div>
+<p class="sub">Sfondo sfocato facoltativo in tutte le sequenze. Immagine iniziale: 15 secondi. Immagine finale: ultimi 10 secondi. Una scena dura tutto il brano.</p>
+</article>
+<aside class="studio-preview"><h3>Anteprima</h3><small>16:9 · YouTube · Brano completo</small>
 <label>Scena in anteprima<select data-youtube-scene><option value="intro">Inizio · primi 15 secondi</option><option value="canvas">Video / Canvas · parte centrale</option><option value="outro">Finale · ultimi 10 secondi</option></select></label>
 <canvas width="1920" height="1080" data-youtube-preview style="display:block;width:100%;height:auto;background:#000;border-radius:12px" aria-label="Anteprima grafica video YouTube"></canvas>
 {% if selected_masters %}<audio data-youtube-audio preload="none" src="/api/catalog/media/{{ selected_masters[0].id }}/preview"></audio>{% endif %}
-<div><button type="button" data-youtube-play{% if not selected_masters %} disabled{% endif %}>Ascolta anteprima · 10 secondi</button><span data-youtube-play-status role="status"></span></div>
-<p class="sub">Anteprima di 10 secondi della scena selezionata. Il video generato contiene tutto il brano.</p>
-<div><button type="submit"{% if youtube_busy or not selected_masters or (not youtube_images and not youtube_canvases) %} class="disabled" disabled{% endif %} data-youtube-generate data-ready="{{ 'true' if selected_masters and (youtube_images or youtube_canvases) else 'false' }}">Genera video YouTube</button></div>
+{% if selected_masters %}
+<div class="youtube-player" role="group" aria-label="Riproduttore anteprima YouTube">
+  <button type="button" data-youtube-play aria-label="Ascolta anteprima" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+  </button>
+  <span data-youtube-play-status>0:00 / 0:15</span>
+  <input type="range" min="0" max="15" step="0.01" value="0" data-youtube-seek aria-label="Posizione nell’anteprima">
+  <button type="button" data-youtube-mute aria-label="Disattiva audio" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path d="M16 8q4 4 0 8m3-11q6 7 0 14"/><path d="m16 9 6 6m0-6-6 6"/></svg>
+  </button>
+</div>
+{% endif %}
+</aside>
+<footer><span>MP4 · 1920 × 1080 · Disponibile per 24 ore</span><div><button type="submit"{% if youtube_busy or not selected_masters or (not youtube_images and not youtube_canvases) %} class="disabled" disabled{% endif %} data-youtube-generate data-ready="{{ 'true' if selected_masters and (youtube_images or youtube_canvases) else 'false' }}">Genera video YouTube</button></div></footer>
 <p data-youtube-message aria-live="polite"></p>
 <div data-youtube-pending hidden><p>Avvio video YouTube… · Tempo <strong data-youtube-start-timer>00:00</strong></p><div class="stem-progress" role="progressbar" aria-label="Avanzamento video YouTube" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span style="--progress:0%"></span><strong>0%</strong></div></div>
 </form>
 {% for job in youtube_jobs if job.state in ['queued','running','cancel_requested','failed','cancelled'] %}
 <div class="job-row" data-generation-job="{{ job.id }}"><p><span data-job-phase>{{ job.phase }}</span> · Tempo <strong data-job-timer data-seconds="{{ job.elapsed_seconds or 0 }}" data-running="{{ 'true' if job.state in ['queued','running','cancel_requested'] else 'false' }}">00:00</strong>{% if job.error %} · <span class="error">{{ job.error }}</span>{% endif %}</p><div class="stem-progress" role="progressbar" aria-label="Avanzamento video YouTube" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress or 0 }}"><span data-job-progress-bar style="--progress:{{ job.progress or 0 }}%"></span><strong data-job-progress>{{ job.progress or 0 }}%</strong></div>{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% endif %}</div>
 {% endfor %}
-{% for video in info.youtube_videos %}<article><video controls playsinline preload="metadata" src="/api/catalog/media/{{ video.id }}/preview" style="width:100%;aspect-ratio:16/9"></video><div class="inline"><a href="/api/catalog/media/{{ video.id }}/download">Scarica MP4 YouTube</a><button type="button" class="ghost" data-delete-media="{{ video.id }}">Elimina</button></div></article>{% else %}<p class="empty">Il video YouTube generato comparirà qui.</p>{% endfor %}
+{% if info.youtube_videos %}{{ video_cards(info.youtube_videos, 'YouTube') }}
+{% elif not youtube_busy %}<p class="empty">Il video YouTube generato comparirà qui.</p>{% endif %}
 </section>
 <div class="dossier-advance">{{ advance('materiali', translate('Materials')) }}</div>
 </section>
-<section id="diritti" class="panel dossier-panel" role="tabpanel"><h2>Diritti</h2>
-<p>Di chi &egrave; quest'opera, dove &egrave; depositata e con quali prove.</p>
-<div class="section-index" data-section-index="diritti" role="tablist" aria-label="Sezioni di diritti"><button type="button" role="tab" data-section="crediti" aria-controls="crediti" aria-selected="true"><span>Crediti e diritti</span>{% set state = info.tab_status['crediti'] %}{% if state.label %}<small class="tab-state tab-state-{{ state.code }}">{{ state.label }}</small>{% endif %}</button><button type="button" role="tab" data-section="depositi" aria-controls="depositi" aria-selected="false"><span>Depositi</span>{% set state = info.tab_status['depositi'] %}{% if state.label %}<small class="tab-state tab-state-{{ state.code }}">{{ state.label }}</small>{% endif %}</button></div>
-<section class="panel-section" data-section-of="diritti" id="crediti" role="tabpanel"><h3>Crediti e diritti</h3><p>Chi ha scritto il brano: autori e compositori con nomi anagrafici e ruoli. Deposito e quote stanno nella sezione accanto; allegati nel tab Documenti.</p>
+<section id="diritti" class="panel dossier-panel" role="tabpanel">
+<article id="crediti" aria-labelledby="credits-heading">
+  <h2 id="credits-heading">Chi ha creato il brano?</h2>
+  <p>Puoi iniziare dai crediti anche senza avere ancora registrato il brano.</p>
 <form id="crediti-form" class="catalog-grid">
-<fieldset class="catalog-wide"><legend>Crediti</legend><div id="credits"></div><button type="button" class="ghost" id="add-credit">Aggiungi credito</button></fieldset>
+<label>Composizione<select name="composition_type" data-condition-control="cover"><option value="">Da dichiarare</option><option value="original" {{ 'selected' if catalog.composition_type == 'original' }}>Brano originale</option><option value="cover" {{ 'selected' if catalog.composition_type == 'cover' }}>Cover</option></select></label>
+<fieldset class="catalog-wide conditional-fields" data-condition="cover"><legend>Dati della cover</legend><p class="sub">DistroKid richiede una licenza per ogni caricamento della cover. Sonarpush registra i dati ma non presume che la licenza esista.</p><div class="catalog-grid"><label>Artista originale<input name="cover_original_artist" value="{{ catalog.cover_original_artist }}" maxlength="255"></label><label>Titolo originale<input name="cover_original_title" value="{{ catalog.cover_original_title }}" maxlength="255"></label><label class="catalog-wide check"><input type="checkbox" name="cover_license_confirmed" {{ 'checked' if catalog.cover_license_confirmed }}> Confermo di aver verificato il percorso licenza e che non usa registrazioni altrui</label></div></fieldset>
+<div><div id="credits"></div><button type="button" class="ghost" id="add-credit">Aggiungi autore o contributo</button></div>
+<label>Editore · facoltativo<input name="publisher" value="{{ catalog.publisher }}" maxlength="255"></label>
 <label>Produttore / etichetta<span data-name-chooser="label" data-value="{{ catalog.label }}" data-source="label"></span></label>
-<label>Editore<input name="publisher" value="{{ catalog.publisher }}" maxlength="255"></label>
-{# Ultima cosa, non una in mezzo (SIP-0058): spuntarla dichiara vero quanto
-   scritto sopra. #}
-<label class="catalog-wide check"><input type="checkbox" name="rights_confirmed" {{ 'checked' if catalog.rights_confirmed }}> Confermo di disporre dei diritti necessari</label>
-<button type="submit" class="catalog-wide">Salva crediti e diritti</button></form></section>
-<section class="panel-section" data-section-of="diritti" id="depositi" role="tabpanel" hidden><h3>Depositi</h3>
-<p>Cosa è stato depositato presso l'ente di collecting e da quando. I dati si trascrivono dalla schermata dell'ente.</p>
+<label>Titolare della registrazione<input name="recording_owner" placeholder="Da indicare quando disponibile" value="{{ catalog.recording_owner }}" maxlength="255"></label>
+<label class="check"><input type="checkbox" name="rights_confirmed" {{ 'checked' if catalog.rights_confirmed }}> Confermo di avere i diritti necessari per la distribuzione</label>
+<p class="error" data-form-error hidden></p>
+<footer><button type="submit">Salva crediti e diritti</button>{{ advance('documentazione', 'Aggiungi documenti') }}</footer>
+</form>
+</article>
+<aside id="depositi" aria-labelledby="deposit-heading">
+<h3 id="deposit-heading">Pratica di deposito</h3>
+<p>Registra qui i dati della pratica svolta presso l’ente. Puoi completarli in seguito.</p>
 {% set deposit = catalog.deposit %}{% set check = info.deposit_check %}
 {% if check.dates_out_of_order %}<p class="notice-warn">L'attivazione dell'opera è anteriore all'inizio del deposito. Verifica le date sulla schermata dell'ente.</p>{% endif %}
 <form id="deposito-form" class="catalog-grid">
-<fieldset class="catalog-wide"><legend>Pratica di deposito</legend>
+<label>Stato dichiarato<select name="state"><option value="">Da dichiarare</option>{% for value, label in [('da_avviare','Da avviare'),('in_lavorazione','In lavorazione'),('completato','Completato'),('respinto','Respinto')] %}<option value="{{ value }}" {{ 'selected' if deposit.state == value }}>{{ label }}</option>{% endfor %}</select></label>
 <label>Ente<span data-name-chooser="entity" data-value="{{ deposit.entity or '' }}" data-source="collecting"></span></label>
-<label>ID deposito<input name="deposit_id" value="{{ deposit.deposit_id }}" maxlength="255"></label>
+<label>Riferimento<input name="deposit_id" placeholder="ID pratica" value="{{ deposit.deposit_id }}" maxlength="255"></label>
+<label>Data di avvio<input type="date" name="started_on" value="{{ deposit.started_on or '' }}"></label>
+<details><summary>Mandato, opera a catalogo e quote</summary>
 <label>Ampiezza del mandato<input name="mandate" value="{{ deposit.mandate }}" maxlength="255" placeholder="Es. Totale"></label>
-<label>Data inizio deposito<input type="date" name="started_on" value="{{ deposit.started_on or '' }}"></label>
-<label>Stato<select name="state"><option value="">Da dichiarare</option>{% for value, label in [('da_avviare','Da avviare'),('in_lavorazione','In lavorazione'),('completato','Completato'),('respinto','Respinto')] %}<option value="{{ value }}" {{ 'selected' if deposit.state == value }}>{{ label }}</option>{% endfor %}</select></label>
-</fieldset>
 <fieldset class="catalog-wide"><legend>Opera a catalogo</legend>
 <label>ID opera<input name="work_id" value="{{ deposit.work_id }}" maxlength="255"></label>
 <label>Genere depositato<input name="work_genre" value="{{ deposit.work_genre }}" maxlength="255"></label>
@@ -678,16 +725,19 @@
 {% if catalog.credits %}<p class="sub">Le persone sono quelle dei crediti del brano. DEM: esecuzione. DRM: riproduzione. Le due quote sono indipendenti.</p>
 <div id="shares"></div>
 <p class="sub">Totale DEM <strong data-dem-total>{{ check.dem_total if check.dem_total is not none else '—' }}</strong>{% if check.dem_total is not none and check.dem_total != 100 %} · non fa 100%{% endif %} · Totale DRM <strong data-drm-total>{{ check.drm_total if check.drm_total is not none else '—' }}</strong>{% if check.drm_total is not none and check.drm_total != 100 %} · non fa 100%{% endif %}</p>
-{% else %}<p class="empty">Aggiungi prima i crediti nel tab Crediti e diritti.</p>{% endif %}
+{% else %}<p class="empty">Salva i crediti per indicare le quote.</p>{% endif %}
 </fieldset>
-<button type="submit">Salva deposito e quote</button></form>
+</details>
+<p class="error" data-form-error hidden></p>
+<button type="submit">Salva pratica</button>
+<small>Il salvataggio non invia il brano all’ente.</small>
+</form></aside>
 </section>
-<div class="dossier-advance">{{ advance('documentazione', 'Documenti') }}</div>
-</section>
-<section id="documentazione" class="panel dossier-panel" role="tabpanel"><h2>Documenti</h2>
-<div class="section-index" data-section-index="documentazione" role="tablist" aria-label="Documenti"><button type="button" role="tab" data-section="documenti" aria-controls="documenti" aria-selected="true">Documenti</button><button type="button" role="tab" data-section="partitura" aria-controls="partitura" aria-selected="false">Partitura</button></div>
-<section class="panel-section" data-section-of="documentazione" id="documenti" role="tabpanel"><h3>Documenti</h3>
-<p class="sub">Prove di titolarità. Restano nell'archivio del brano, non scadono e non entrano in nessun pacchetto di consegna. PDF, JPEG o PNG.</p>
+<section id="documentazione" class="panel dossier-panel" role="tabpanel">
+<article>
+<h2>Documenti dell’opera</h2>
+<p>Raccogli il materiale che documenta la creazione del brano, anche prima del master.</p>
+<div id="documenti">
 <form id="documento-form" class="catalog-grid">
 <label>Titolo<input name="title" maxlength="255" required placeholder="Es. Works Registration"></label>
 <label>Categoria<select name="category">{% for value, label in [('registrazione_opera','Registrazione opera'),('contratto','Contratto'),('liberatoria','Liberatoria'),('altro','Altro')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
@@ -695,6 +745,17 @@
 <label>Stato<select name="state">{% for value, label in [('confermato','Confermato'),('in_attesa','In attesa'),('scaduto','Scaduto')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
 <label>File, facoltativo<input type="file" name="file" accept="application/pdf,image/jpeg,image/png"></label>
 <button type="submit">Aggiungi documento</button></form>
+
+</div>
+<div id="partitura"><h3>Partitura</h3>
+<p>PDF, MIDI o MusicXML.</p>
+<form id="partitura-form" class="inline"><label>File<input type="file" name="file" accept=".pdf,.mid,.midi,.musicxml,.mxl,application/pdf,audio/midi" required></label><button type="submit">Carica</button></form>
+
+</div>
+<footer>{{ advance('diritti', 'Torna ai diritti') }}{{ advance('file', 'Apri Audio') }}</footer>
+</article>
+<aside><h3>Archivio del brano</h3>
+<p>Documenti e partiture restano nell’archivio privato e non entrano nel pacchetto di consegna.</p>
 {% if info.documents %}
 <ul class="document-list">
 {% for doc in info.documents %}
@@ -707,11 +768,6 @@
 {% endfor %}
 </ul>
 {% else %}<p class="empty">Nessun documento caricato.</p>{% endif %}
-</section>
-<section class="panel-section" data-section-of="documentazione" id="partitura" role="tabpanel" hidden><h3>Partitura</h3>
-<p class="sub">Lo spartito e il MIDI del brano: come è scritto, non come suona. Restano nell'archivio, non scadono e non entrano in nessun pacchetto di consegna.</p>
-<p class="sub">PDF, MIDI o MusicXML. I formati propri degli editor di notazione non si conservano: rileggerli richiederebbe quel programma e quella versione.</p>
-<form id="partitura-form" class="inline"><label>File<input type="file" name="file" accept=".pdf,.mid,.midi,.musicxml,.mxl,application/pdf,audio/midi" required></label><button type="submit">Carica</button></form>
 {% if info.scores %}
 <ul class="document-list">
 {% for score in info.scores %}
@@ -723,117 +779,200 @@
 {% endfor %}
 </ul>
 {% else %}<p class="empty">Nessuno spartito caricato.</p>{% endif %}
+
+</aside>
 </section>
-<div class="dossier-advance">{{ advance('file', 'Audio') }}</div>
-</section>
-<section id="release" class="panel dossier-panel" role="tabpanel"><h2>Distribuzione</h2>
-<p class="sub">Sonarpush prepara e verifica i materiali; il caricamento sul distributore resta manuale, un passo alla volta.</p>
+<section id="release" class="panel dossier-panel" role="tabpanel">
+
 <div class="section-index" data-section-index="release-phases" role="tablist" aria-label="Fasi della distribuzione"><button type="button" role="tab" data-section="release-data" aria-controls="release-data" aria-selected="true">1 · Dati release</button><button type="button" role="tab" data-section="release-package" aria-controls="release-package" aria-selected="false">2 · Pacchetto</button><button type="button" role="tab" data-section="release-review" aria-controls="release-review" aria-selected="false">3 · Revisione</button><button type="button" role="tab" data-section="release-delivery" aria-controls="release-delivery" aria-selected="false">4 · Consegna</button><button type="button" role="tab" data-section="release-state" aria-controls="release-state" aria-selected="false">5 · Stato release</button></div>
 
 <section class="panel-section phase-card" data-section-of="release-phases" id="release-data" role="tabpanel">
-<span class="phase-label">Fase 1</span><h3>Dati della release</h3>
-<p class="sub">Titolo, genere, store, territori e i brani inclusi. Solo anagrafica: nessun file viene ancora toccato.</p>
-<form id="release-form" class="catalog-grid" data-single-track-id="{{ track.id }}" data-active-release-id="{{ active_release_id or '' }}"><input name="release_id" type="hidden"><label>Titolo release<input name="title" value="{{ track.title }}" required maxlength="255"></label><label>Tipo<select name="kind"><option value="single">Singolo</option><option value="ep">EP</option><option value="album">Album</option></select></label>
-{% for key,label,val in [('artist','Artista principale',catalog.artist),('language','Lingua',catalog.language),('genre','Genere',''),('label','Etichetta',catalog.label),('stores','Store (separati da virgola)','Spotify'),('territories','Territori','Worldwide'),('account_notes','Note piano DistroKid','')] %}<label>{{ label }}<input name="{{ key }}" value="{{ val }}"></label>{% endfor %}
-<label>Data prevista<input type="date" name="planned_date"></label><label>Copertina release<select name="cover_media_id"><option value="">Da scegliere</option>{% for media in info.media if media.role == 'cover' and media.available %}<option value="{{ media.id }}">{{ media.filename }} · v{{ media.version }}</option>{% endfor %}</select></label>
-<fieldset class="catalog-wide release-track-list" data-release-track-list><legend>Brani e ordine</legend><div id="release-members">{% for t in all_tracks %}<div class="release-member" data-track-id="{{ t.id }}"><label><input type="checkbox" data-member-selected {{ 'checked' if t.id == track.id }}> {{ t.title }}</label><label>Disco<input type="number" min="1" max="99" value="1" data-member-disc aria-label="Disco di {{ t.title }}"></label><label>Posizione<input type="number" min="1" max="999" value="{{ loop.index }}" data-member-position aria-label="Posizione di {{ t.title }}"></label></div>{% endfor %}</div></fieldset><button data-release-submit>Prepara singolo</button><button type="button" id="reset-release" class="ghost">Nuova release</button></form>
-{% if legacy_albums %}<details><summary>Album Spotify legacy da verificare</summary><p>Riferimenti raggruppati per ID album. Titolo album e ordine non dedotti: crea o completa la release, poi conferma il codice.</p>{% for candidate in legacy_albums %}<p>Album {{ candidate.spotify_album }}: {% for t in candidate.tracks %}#{{ t.id }} {{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endfor %}</details>{% endif %}
+<h3>Dati della release</h3>
+<div class="release-summary"><strong>{{ track.title }} · {{ catalog.artist or 'Artista da indicare' }}</strong>{{ advance('dati', 'Modifica in Brano') }}</div>
 <label>Release attiva<select id="existing-release"><option value="">Seleziona una release</option>{% for r in info.releases %}<option value="{{ r.id }}" {{ 'selected' if r.id == active_release_id }}>#{{ r.id }} {{ r.title }}</option>{% endfor %}</select></label>
+<form id="release-form" class="catalog-grid" data-single-track-id="{{ track.id }}" data-active-release-id="{{ active_release_id or '' }}"><input name="release_id" type="hidden"><label>Titolo release<input name="title" value="{{ track.title }}" required maxlength="255"></label><label>Tipo<select name="kind"><option value="single">Singolo</option><option value="ep">EP</option><option value="album">Album</option></select></label>
+
+{% for key,label,val in [('artist','Artista principale',catalog.artist),('language','Lingua',catalog.language),('genre','Genere',''),('label','Etichetta',catalog.label),('stores','Store (separati da virgola)','Spotify'),('territories','Territori','Worldwide')] %}<label>{{ label }}<input name="{{ key }}" value="{{ val }}"></label>{% endfor %}
+<label>Data prevista<input type="date" name="planned_date"></label><label>Copertina release<select name="cover_media_id"><option value="">Da scegliere</option>{% for media in info.media if media.role == 'cover' and media.available %}<option value="{{ media.id }}" {{ 'selected' if media.selected_cover }}>{{ media.filename }} · v{{ media.version }}</option>{% endfor %}</select></label>
+<label class="catalog-wide">Note piano DistroKid<input name="account_notes"></label>
+<fieldset class="catalog-wide conditional-fields" data-track-declarations><legend>Dichiarazioni per {{ track.title }}</legend>
+<div class="catalog-grid">
+<label>Contenuto esplicito<select name="explicit"><option value="">Da dichiarare</option><option value="true" {{ 'selected' if catalog.explicit == true }}>Sì</option><option value="false" {{ 'selected' if catalog.explicit == false }}>No</option></select></label>
+<label>Il brano era già pubblicato prima di questa consegna?<select name="previously_released" data-condition-control="previous"><option value="">Da dichiarare</option><option value="true" {{ 'selected' if catalog.previously_released == true }}>Sì, è una ripubblicazione</option><option value="false" {{ 'selected' if catalog.previously_released == false }}>No, è inedito</option></select></label>
+<label class="conditional-fields" data-condition="previous">Data della pubblicazione precedente <small>Solo ripubblicazione</small><input type="date" name="original_release_date" value="{{ catalog.original_release_date or '' }}"></label>
+<p class="field-help catalog-wide">Data effettiva e link della nuova pubblicazione saranno richiesti dopo la consegna.</p>
+</div></fieldset>
+
+<fieldset class="catalog-wide release-track-list" data-release-track-list><legend>Brani e ordine</legend><div id="release-members">{% for t in all_tracks %}<div class="release-member" data-track-id="{{ t.id }}"><label><input type="checkbox" data-member-selected {{ 'checked' if t.id == track.id }}> {{ t.title }}</label><label>Disco<input type="number" min="1" max="99" value="1" data-member-disc aria-label="Disco di {{ t.title }}"></label><label>Posizione<input type="number" min="1" max="999" value="{{ loop.index }}" data-member-position aria-label="Posizione di {{ t.title }}"></label></div>{% endfor %}</div></fieldset>
+<div class="catalog-wide release-actions"><button type="button" id="reset-release" class="ghost">Nuova release</button><button data-release-submit>Prepara singolo</button></div>
+</form>
+{% if legacy_albums %}<details><summary>Album Spotify legacy da verificare</summary><p>Riferimenti raggruppati per ID album. Titolo album e ordine non dedotti: crea o completa la release, poi conferma il codice.</p>{% for candidate in legacy_albums %}<p>Album {{ candidate.spotify_album }}: {% for t in candidate.tracks %}#{{ t.id }} {{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endfor %}</details>{% endif %}
+
 </section>
 
 <section class="panel-section phase-card" data-section-of="release-phases" id="release-package" role="tabpanel" hidden>
-<span class="phase-label">Fase 2</span><h3>Pacchetto</h3>
-<p class="sub">Raccoglie master, copertina e crediti in una versione numerata e verificabile. Ripetibile finché la checklist non è completa.</p>
-{% for r in focused_releases %}{% set approved = r.id in approved_release_ids %}<div class="catalog-file"><h4>{{ r.title }} <span class="state state-{{ r.state }}">{{ r.state }}</span> <span class="sub">(dichiarato manualmente)</span></h4><p>Consegna: {{ 'pronta' if approved else 'da completare' }} · Dati e file: {{ 'completi' if r.validation.delivery_ready else 'da completare' }} · Materiali complessivi: {{ 'pronti' if r.validation.materials_ready else 'da completare' }}</p>
+<h3>Pacchetto</h3>
+
+{% for r in focused_releases %}{% set approved = r.id in approved_release_ids %}
+<article class="release-card">
+<h4>{{ r.title }} <span class="state state-{{ r.state }}">{{ status_labels.get(r.state, r.state) }}</span></h4>
+<p class="sub">Consegna: {{ 'pronta' if approved else 'da completare' }} · Dati e file: {{ 'completi' if r.validation.delivery_ready else 'da completare' }} · Materiali complessivi: {{ 'pronti' if r.validation.materials_ready else 'da completare' }}</p>
 {% for item in r.validation.missing_delivery + r.validation.missing_materials %}<p class="error">{{ item }}</p>{% endfor %}
-<button type="button" class="ghost" data-edit-release="{{ r.id }}">Modifica release</button>{% if r.id not in prepared_release_ids %}<button type="button" data-preview="{{ r.id }}" {{ 'disabled' if not r.validation.delivery_ready }}>Prepara anteprima pacchetto</button>{% else %}<span class="state state-accepted">Pacchetto preparato</span>{% endif %}</div>
-{% else %}<p class="empty">Nessuna release collegata. Crea un singolo oppure inserisci il brano in un album.</p>{% endfor %}
+<div class="release-actions">
+<button type="button" class="ghost" data-edit-release="{{ r.id }}">Modifica release</button>{% if r.id not in prepared_release_ids %}<button type="button" data-preview="{{ r.id }}" {{ 'disabled' if not r.validation.delivery_ready }}>Prepara pacchetto</button>{% else %}{{ advance('release-review', 'Rivedi pacchetto') }}{% endif %}</div>
+</article>
+{% else %}{{ advance("release-data", "Crea una release") }}{% endfor %}
 </section>
 
 <section class="panel-section phase-card" data-section-of="release-phases" id="release-review" role="tabpanel" hidden>
-<span class="phase-label">Fase 3</span><h3>Approvazione e download</h3>
-<p class="sub">Conferma esplicita della versione da consegnare: solo dopo si sblocca lo ZIP da caricare tu sul distributore.</p>
-{% for p in packages %}<div class="catalog-file"><h4>Pacchetto #{{ p.id }} · versione {{ p.version }}</h4><p>Release: {{ p.manifest.release.title }} · {{ p.manifest.release.data.artist }} · {{ p.manifest.release.data.genre }}</p>
+<h3>Approvazione e download</h3>
+
+{% for p in packages %}
+<article class="release-card">
+<h4>Pacchetto #{{ p.id }} · versione {{ p.version }}</h4>
+<p>{{ p.manifest.release.title }} · {{ p.manifest.release.data.artist }} · {{ p.manifest.release.data.genre }}</p>
 <p>Store: {{ p.manifest.release.data.stores|join(', ') }} · Data prevista: {{ p.manifest.release.data.planned_date or 'da definire' }}</p>
-{% for t in p.manifest.tracks %}<p>Disco {{ t.disc }}, traccia {{ t.position }}: {{ t.title }} · {{ t.catalog.artist }} · {{ t.catalog.version }}</p><ul>{% for c in t.catalog.credits %}<li>{{ c.name }} · {{ c.role }}{% if c.share is not none %} · {{ c.share }}%{% endif %}</li>{% endfor %}</ul>{% endfor %}
-<ul>{% for f in p.manifest.files %}<li>{{ f.role }} · versione {{ f.version }} · <a href="/api/catalog/media/{{ f.media_id }}/download">Rivedi file #{{ f.media_id }}</a></li>{% endfor %}</ul>
+{% for t in p.manifest.tracks %}<p>Disco {{ t.disc }}, traccia {{ t.position }}: {{ t.title }} · {{ t.catalog.artist }} · {{ t.catalog.version }}</p><ul>{% for c in t.catalog.credits %}<li>{{ c.name }} · {{ translate(c.role|capitalize) }}{% if c.share is not none %} · {{ c.share }}%{% endif %}</li>{% endfor %}</ul>{% endfor %}
+<ul class="release-files">
+{% for f in p.manifest.files %}
+<li><span>{{ f.role }} · versione {{ f.version }}</span>
+<a href="/api/catalog/media/{{ f.media_id }}/download" download aria-label="Scarica {{ f.role }} v{{ f.version }}" title="Scarica {{ f.role }}">{{ download_audio_icon() }}</a></li>
+{% endfor %}
+</ul>
 {% for missing in p.manifest.missing_materials %}<p class="error">{{ missing }}</p>{% endfor %}
 <details><summary>Manifest tecnico e impronte file</summary><pre class="manifest">{{ p.manifest|tojson(indent=2) }}</pre></details>
-{% if not p.approved_at %}<p>Verifica crediti, ordine, file e Canvas. L'approvazione riguarda questa versione.</p><button type="button" data-approve-package="{{ p.id }}" data-digest="{{ p.digest }}">Approva questo pacchetto</button>{% else %}<a href="/api/catalog/packages/{{ p.id }}/download">Scarica ZIP per consegna manuale</a><p class="sub">Audio e cover in delivery; Canvas in extras, da caricare separatamente in Spotify for Artists.</p>{% endif %}</div>
-{% else %}<p class="empty">Nessun pacchetto ancora: completa la Fase 2 prima.</p>{% endfor %}
+{% if not p.approved_at %}
+<div class="release-actions">
+  <span>Verifica i crediti, l’ordine dei brani e i file prima di approvare.</span>
+  <button type="button" data-approve-package="{{ p.id }}" data-digest="{{ p.digest }}">Approva questo pacchetto</button>
+</div>
+{% else %}
+<div class="release-actions release-download">
+  <strong>ZIP approvato · Pacchetto #{{ p.id }}</strong>
+  <a href="/api/catalog/packages/{{ p.id }}/download" download title="Scarica ZIP" aria-label="Scarica ZIP del pacchetto #{{ p.id }}">{{ download_audio_icon() }}</a>
+</div>
+<p class="sub">Carica audio e copertina dalla cartella delivery sul distributore. Il Canvas in extras va caricato separatamente su Spotify for Artists.</p>
+{% endif %}
+</article>
+{% else %}{{ advance("release-package", "Prepara il pacchetto") }}{% endfor %}
 </section>
 
 <section class="panel-section phase-card" data-section-of="release-phases" id="release-delivery" role="tabpanel" hidden>
-<span class="phase-label">Fase 4</span><h3>Conferma consegna</h3>
-<p class="sub">Dopo aver caricato tu lo ZIP sul distributore, conferma qui la consegna del pacchetto. Lo stato della release si registra al passo successivo, che richiede questo.</p>
-{% for p in packages if p.approved_at %}{% if p.receipt %}<p>Pacchetto #{{ p.id }}: consegna registrata {{ p.receipt.reference }} · {{ p.receipt.submitted_at }}</p>{% else %}<form class="receipt-form inline" data-package="{{ p.id }}"><label>Pacchetto #{{ p.id }} · Riferimento ricevuta<input name="reference" required maxlength="1000"></label><label>Data e ora consegna<input type="datetime-local" name="submitted_at" required></label><button>Confermo consegna al distributore</button></form><button type="button" class="ghost" data-discard-package="{{ p.id }}">Approvato per errore: elimina questo pacchetto</button>{% endif %}{% else %}<p class="empty">Nessun pacchetto approvato ancora: completa la Fase 3 prima.</p>{% endfor %}
+<h3>Conferma consegna</h3>
+
+{% for p in packages if p.approved_at %}
+<article class="release-card">
+<h4>Pacchetto #{{ p.id }}</h4>
+{% if p.receipt %}
+<p>Consegna registrata · {{ p.receipt.reference }} · {{ p.receipt.submitted_at }}</p>
+{{ advance("release-state", "Aggiorna lo stato") }}
+{% else %}
+<p class="sub">Conferma solo dopo il caricamento sul distributore.</p>
+<form class="receipt-form catalog-grid" data-package="{{ p.id }}">
+  <label>Riferimento ricevuta<input name="reference" required maxlength="1000"></label>
+  <label>Data e ora consegna
+    <input type="datetime-local" name="submitted_at" required aria-describedby="receipt-error-{{ p.id }}"
+      data-future-error="{{ translate('Delivery cannot be in the future. Enter the actual date and time of submission.') }}"
+      data-date-error="{{ translate('Check the date and time of delivery.') }}">
+  </label>
+  <p class="catalog-wide error" id="receipt-error-{{ p.id }}" data-form-error role="alert" hidden></p>
+  <div class="catalog-wide release-actions">
+    <button type="button" class="ghost" data-discard-package="{{ p.id }}">Elimina pacchetto</button>
+    <button>Conferma consegna</button>
+  </div>
+</form>
+{% endif %}
+</article>
+{% else %}{{ advance("release-review", "Rivedi e approva il pacchetto") }}{% endfor %}
 </section>
 <section class="panel-section phase-card" data-section-of="release-phases" id="release-state" role="tabpanel" hidden>
-<span class="phase-label">Fase 5</span><h3>Stato della release</h3>
-<p class="sub">Cosa risulta sugli store dopo la consegna. Richiede la conferma del passo 4.</p>
+<h3>Stato della release</h3>
+
 {% for r in focused_releases %}
 {% set has_receipt = packages | selectattr('release_id', 'equalto', r.id) | selectattr('receipt') | list %}
-<p>{{ r.title }} · <span class="state state-{{ r.state }}">{{ r.state }}</span>{% if r.data.actual_date %} · dal {{ r.data.actual_date }}{% endif %}</p>
-<form class="state-form inline" data-release="{{ r.id }}"><label>Stato distribuzione<select name="state"><option value="processing" {{ 'selected' if r.state == 'processing' }}>In elaborazione</option><option value="published" {{ 'selected' if r.state == 'published' }}>Pubblicata</option><option value="needs_correction" {{ 'selected' if r.state == 'needs_correction' }}>Da correggere</option></select></label><label>Data effettiva<input type="date" name="actual_date" value="{{ r.data.actual_date or '' }}"></label><label>Nota / fonte<input name="note" required maxlength="2000" placeholder="Es. confermato da dashboard DistroKid"></label><button {{ 'disabled' if not has_receipt }}>Registra stato</button></form>
-{% if not has_receipt %}<p class="sub">Conferma prima la consegna del pacchetto, al passo 4, per questa release.</p>{% endif %}
+<article class="release-card">
+<p>{{ r.title }} · <span class="state state-{{ r.state }}">{{ status_labels.get(r.state, r.state) }}</span>{% if r.data.actual_date %} · dal {{ r.data.actual_date }}{% endif %}</p>
+<form class="state-form catalog-grid" data-release="{{ r.id }}"><label>Stato distribuzione<select name="state"><option value="processing" {{ 'selected' if r.state == 'processing' }}>In elaborazione</option><option value="published" {{ 'selected' if r.state == 'published' }}>Pubblicata</option><option value="needs_correction" {{ 'selected' if r.state == 'needs_correction' }}>Da correggere</option></select></label><label>Data effettiva<input type="date" name="actual_date" value="{{ r.data.actual_date or '' }}"></label><label class="catalog-wide">Nota / fonte<input name="note" required maxlength="2000" placeholder="Es. confermato da dashboard DistroKid"></label>
+<div class="catalog-wide release-actions"><button {{ 'disabled' if not has_receipt }}>Registra stato</button></div>
+</form>
+{% if not has_receipt %}{{ advance("release-delivery", "Conferma prima la consegna") }}{% endif %}
+</article>
+{% else %}{{ advance("release-data", "Crea una release") }}
 {% endfor %}
 </section>
-</section><section id="identificativi" class="panel dossier-panel" role="tabpanel"><h2>Codici e link</h2>
-<p>Per risultare pronto servono ISRC, UPC/EAN, link Spotify della traccia e distributore. Puoi salvare anche dati parziali.</p>
-<p>Codici e collegamenti assegnati dopo la consegna. Si vedono tutti insieme: scrivi quelli che hai, lascia vuoti gli altri.</p>
+<div class="dossier-advance">{{ advance('identificativi', 'Pubblicazione') }}</div>
+</section><section id="identificativi" class="panel dossier-panel" role="tabpanel"><article>
+{% macro publication_field(row) %}
+<label>{{ row.label }}
+  <input id="code-{{ row.kind }}" data-code="{{ row.kind }}"
+    {% if row.kind == 'spotify_track' %}name="spotify_url"{% endif %}
+    value="{{ row.value or (spotify_url if row.kind == 'spotify_track' and track.spotify_ref_type == 'track' else '') }}"
+    maxlength="1024" placeholder="{{ 'ITB252400001' if row.kind == 'isrc' else row.hint }}"
+    autocomplete="off" autocapitalize="off" spellcheck="false">
+  <small class="error" data-code-error hidden></small>
+</label>
+{% endmacro %}
 <form id="codici-form" class="catalog-grid" autocomplete="off" data-release-id="{{ active_release_id or '' }}">
-<fieldset class="catalog-wide"><legend>Codici del brano</legend>
-<table class="code-table"><tbody>
-{% for row in info.codes.track %}
-<tr><th scope="row"><label for="code-{{ row.kind }}">{{ row.label }}</label></th>
-<td><input id="code-{{ row.kind }}" data-code="{{ row.kind }}" value="{{ row.value }}" maxlength="1024" placeholder="{{ row.hint }}" autocomplete="off" autocapitalize="off" spellcheck="false"><small class="error" data-code-error hidden></small></td></tr>
-{% endfor %}
-</tbody></table>
-</fieldset>
-{% if info.codes.release %}
-<fieldset class="catalog-wide"><legend>Codici della release · {{ info.codes.release_title }}</legend>
-<table class="code-table"><tbody>
-{% for row in info.codes.release %}
-<tr><th scope="row"><label for="code-{{ row.kind }}">{{ row.label }}</label></th>
-<td><input id="code-{{ row.kind }}" data-code="{{ row.kind }}" value="{{ row.value }}" maxlength="1024" placeholder="{{ row.hint }}" autocomplete="off" autocapitalize="off" spellcheck="false"><small class="error" data-code-error hidden></small></td></tr>
-{% endfor %}
-</tbody></table>
-</fieldset>
-{% endif %}
-<fieldset class="catalog-wide"><legend>Chi distribuisce</legend>
+<h2 class="catalog-wide">{{ translate('Release codes') }}</h2>
+<div class="catalog-wide isrc-row">
+  {{ publication_field(info.codes.track|selectattr('kind','equalto','isrc')|first) }}
+  <button type="button" data-find-links>{{ translate('Find links') }}</button>
+</div>
+<div class="catalog-wide" data-lookup role="status" hidden
+  data-busy="{{ translate('Searching…') }}" data-error="{{ translate('Search unavailable. Try again.') }}"
+  data-empty="{{ translate('No new links found.') }}" data-partial="{{ translate('Some stores are unavailable.') }}"
+  data-found="{{ translate('Check the links before saving.') }}" data-use="{{ translate('Use link') }}"></div>
+{% for row in info.codes.release if row.kind == 'upc' %}{{ publication_field(row) }}{% endfor %}
 <label>Distributore<span data-name-chooser="distributor" data-value="{{ catalog.distributor }}" data-source="distributor"></span></label>
-</fieldset>
-<fieldset class="catalog-wide"><legend>Collegamenti pubblici</legend>
-<label>Link Spotify<input name="spotify_url" value="{{ spotify_url or '' }}" maxlength="512" placeholder="https://open.spotify.com/..."></label>
-<label>Smart link<input name="smartlink_url" value="{{ track.smartlink_url or '' }}" maxlength="512" placeholder="https://..."></label>
-</fieldset>
+<h3 class="catalog-wide">{{ translate('Public links') }}</h3>
+{% for row in info.codes.track if row.kind not in ['isrc','distributor_track','store_url'] %}
+  {{ publication_field(row) }}
+{% endfor %}
+{% for row in info.codes.release if row.kind == 'spotify_album' %}{{ publication_field(row) }}{% endfor %}
+<label>Smart link<input name="smartlink_url" value="{{ track.smartlink_url or '' }}" maxlength="512" placeholder="https://…"></label>
+{% for row in info.codes.track if row.kind == 'store_url' %}{{ publication_field(row) }}{% endfor %}
+<details class="catalog-wide">
+  <summary>{{ translate('Distributor references') }}</summary>
+  <div class="catalog-grid">
+    {% for row in info.codes.track + info.codes.release if row.kind in ['distributor_track','distributor_release'] %}
+      {{ publication_field(row) }}
+    {% endfor %}
+  </div>
+</details>
 {% if info.codes.other %}<p class="sub">Registrati in passato con un tipo che non si aggiunge piu': {% for row in info.codes.other %}{{ row.kind }} = <span class="mono">{{ row.value }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 <p class="error catalog-wide" data-form-error hidden></p>
-<button type="submit">Salva codici e link</button></form>
+<footer class="catalog-wide"><button type="submit">Salva codici e link</button></footer>
+</form></article>
+<aside>
+{% if info.codes.release_title %}<h3>{{ info.codes.release_title }}</h3>{% endif %}
+<a class="button button-ghost" href="#release-state">Stato della release →</a>
+<h3>{{ translate('Artist profile') }}</h3>
+<a href="/artisti{% if track.artist_profile_id %}/{{ track.artist_profile_id }}{% endif %}">{{ catalog.artist if track.artist_profile_id else translate('Artist profiles') }} →</a>
+<h3>{{ translate('Manual search') }}</h3>
+{% set query = ((catalog.artist or '') ~ ' ' ~ track.title)|trim %}
+<div class="store-search">
+{% for label, base in [('Spotify','https://open.spotify.com/search/'),('YouTube','https://www.youtube.com/results?search_query='),('YouTube Music','https://music.youtube.com/search?q='),('Apple Music','https://music.apple.com/it/search?term='),('iTunes Store','https://www.google.com/search?q=site%3Aitunes.apple.com%20')] %}
+<a href="{{ base }}{{ query|urlencode }}" target="_blank" rel="noopener noreferrer">{{ label }} ↗</a>
+{% endfor %}
+</div>
+<footer>{{ advance('promozione', 'Apri Promozione') }}</footer></aside>
 </section>
 
-<section id="promozione" class="panel dossier-panel" role="tabpanel"><h2>Promozione</h2>
-<p>Tutto quello che serve per pubblicare a mano, raccolto qui. Sonarpush non pubblica niente e non si collega a nessun social: l'ultimo passo lo fai tu.</p>
-<section class="panel-section" id="promotion-kit">
+<section id="promozione" class="panel dossier-panel" role="tabpanel"><article id="promotion-kit"><h2>Prepara il post</h2><p>{{ track.title }}</p>
 {% set kit = info.publish_material %}
 {% set content_jobs = info.jobs|selectattr('kind', 'equalto', 'copy')|list %}{% set content_job = content_jobs[0] if content_jobs else none %}{% set content_busy = content_job and content_job.state in ['queued','running','cancel_requested'] %}
 <div class="publish-block" data-publish-block>
-<h3>Testo da pubblicare</h3>
-{% if kit.has_text %}
-<label class="publish-text"><span class="sr-only">Testo da pubblicare</span>
-<textarea rows="9" data-publish-text aria-label="Testo da pubblicare">{{ kit.text }}</textarea></label>
-<p class="sub">Puoi modificarlo e salvarlo come versione pronta da pubblicare.</p>
-{% else %}
-<p class="empty">Nessun testo ancora. Generalo qui sotto.</p>
-{% endif %}
+<label class="publish-brief">Cosa raccontare, facoltativo
+<textarea rows="2" data-publish-brief maxlength="2000" placeholder="Tono, riferimenti, l'occasione da cui nasce il brano"{% if content_busy %} readonly{% endif %}>{{ kit.brief }}</textarea></label>
+<label class="publish-text">Testo da pubblicare
+<textarea rows="6" maxlength="10000" data-publish-text aria-label="Testo da pubblicare" placeholder="Racconta la storia del brano…">{{ kit.text if kit.has_text else '' }}</textarea></label>
+{% if not kit.has_text %}<p class="sub">Nessun testo ancora. Scrivilo qui o generane uno.</p>{% endif %}
 <div class="inline">
 <button type="button" data-publish-save>Salva testo e indicazioni</button>
 {% if kit.has_text %}<button type="button" data-publish-copy>Copia testo e link</button>{% endif %}
 <button type="button" class="ghost" data-generate-text{% if content_busy %} disabled{% endif %}>{% if kit.has_text %}Genera un altro testo{% else %}Genera testo{% endif %}</button>
 <span class="publish-copied" data-publish-feedback role="status" aria-live="polite"></span>
 </div>
-<label class="publish-brief">Cosa raccontare, facoltativo
-<textarea rows="2" data-publish-brief maxlength="2000" placeholder="Tono, riferimenti, l'occasione da cui nasce il brano"{% if content_busy %} readonly{% endif %}>{{ kit.brief }}</textarea></label>
 {% if content_busy %}<p class="sub">Generazione in corso. Il comando torna disponibile quando finisce.</p>{% endif %}
 {% if content_busy %}
 <div class="stem-progress" role="progressbar" aria-label="Avanzamento della scrittura" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ content_job.progress if content_job.progress is not none else 0 }}"><span data-content-progress-bar style="--progress: {{ content_job.progress if content_job.progress is not none else 0 }}%"></span><strong data-content-progress>{{ content_job.progress if content_job.progress is not none else 0 }}%</strong></div>
@@ -842,7 +981,8 @@
 {% if kit.link %}<p class="sub">Link incluso: <span class="mono">{{ kit.link }}</span></p>
 {% else %}<p class="sub">Nessun link: aggiungi lo smart link o il collegamento Spotify in <button type="button" class="btn-link" data-goto-tab="identificativi">Codici e link</button>.</p>{% endif %}
 </div>
-<h3>Materiale da caricare</h3>
+<footer>{{ advance('concludi', 'Vai a Concludi') }}</footer></article>
+<aside><h3>Materiale da caricare</h3><p>La pubblicazione sui canali è manuale.</p>
 {% if kit.media %}
 <ul class="publish-gallery">
 {% for item in kit.media %}
@@ -857,11 +997,9 @@
 {% else %}
 <p class="empty">Nessun materiale in archivio. Caricalo in <button type="button" class="btn-link" data-goto-tab="foto">Immagini</button> o in <button type="button" class="btn-link" data-goto-tab="video">Video</button>.</p>
 {% endif %}
+<footer>{{ advance('video', 'Apri Video') }}</footer></aside>
 </section>
-
-</section>
-
-<section id="concludi" class="panel dossier-panel" role="tabpanel"><h2>Concludi</h2>
+<section id="concludi" class="panel dossier-panel" role="tabpanel"><article><h2>Riepilogo</h2>
 {% if track.closed_at %}
 <p>Lavorazione conclusa. Puoi riaprirla per altre modifiche.</p>
 <button type="button" data-reopen="{{ track.id }}" data-updated-at="{{ track.updated_at.isoformat() }}">Riapri</button>
@@ -876,6 +1014,10 @@
 {% if conclusion.busy %}<p role="status">Lavorazioni in corso: attendi il completamento prima di concludere.</p>{% elif conclusion.pending %}<p>Puoi completare le parti indicate oppure concludere comunque, confermando la scelta.</p>{% endif %}
 <button type="button"{% if conclusion.busy %} class="disabled" disabled{% else %} data-conclude="{{ track.id }}" data-updated-at="{{ track.updated_at.isoformat() }}"{% endif %}>{% if conclusion.pending %}Concludi comunque{% else %}Concludi lavorazione{% endif %}</button>
 {% endif %}
+</article><aside><h3>Cosa resta</h3>
+<p>Concludere archivia la lavorazione e lascia invariato lo stato della pubblicazione. Le scadenze dei file temporanei restano valide.</p>
+<p>Puoi riaprire il brano dall’elenco dei conclusi.</p>
+{{ advance('promozione','Torna a Promozione') }}</aside>
 </section>
 
 </div>

@@ -47,3 +47,52 @@ describe('release edit', () => {
     }
   })
 })
+
+describe('delivery date', () => {
+  const selector = "document.querySelectorAll('.receipt-form')"
+  const binding = selector + source.split(selector)[1].split("document.querySelectorAll('.state-form')")[0]
+  it.each([true, false])('shows a local error for a future date, detected on client: %s', async client => {
+    document.body.innerHTML = `<form class="receipt-form" data-package="1">
+      <input type="datetime-local" name="submitted_at" data-future-error="Future date">
+      <p data-form-error></p></form>`
+    const date = document.querySelector('input')
+    date.value = client ? '2099-01-01T10:00' : '2020-01-01T10:00'
+    const api = vi.fn().mockRejectedValue({ field: 'submitted_at', code: 'future_delivery' })
+    let submit
+    new Function('action', 'api', binding)((form, fn) => { submit = fn }, api)
+    await expect(submit()).rejects.toThrow('Future date')
+    expect(api).toHaveBeenCalledTimes(client ? 0 : 1)
+    expect(date.getAttribute('aria-invalid')).toBe('true')
+    date.dispatchEvent(new Event('input'))
+    expect(date.hasAttribute('aria-invalid')).toBe(false)
+    expect(document.querySelector('[data-form-error]').hidden).toBe(true)
+  })
+})
+
+it('only applies selected suggestions and ignores stale ISRC responses', async () => {
+  const block = source.split('  function bindStoreLookup(form) {')[1].split('  const formSpotifyWasSet')[0]
+  document.body.innerHTML = `<form>
+    <input data-code="isrc" value="ITB252400001">
+    <label>Spotify<input data-code="spotify_track" value="existing"></label>
+    <label>Apple Music<input data-code="apple_music"></label>
+    <button type="button" data-find-links></button>
+    <div data-lookup data-found="Check" data-use="Use"></div>
+  </form>`
+  const form = document.querySelector('form')
+  const api = vi.fn().mockResolvedValue({ links: { spotify_track: 'other', apple_music: 'https://music.apple.com/it/song/1' } })
+  new Function('form', 'api', 'track', 'validateCodeInput', 'function bindStoreLookup(form) {' + block + 'bindStoreLookup(form)')(form, api, 1, () => true)
+  const button = form.querySelector('[data-find-links]')
+  const isrc = form.querySelector('[data-code=isrc]')
+  const apple = form.querySelector('[data-code=apple_music]')
+  button.click()
+  isrc.dispatchEvent(new Event('input'))
+  await Promise.resolve()
+  expect(form.querySelector('[data-lookup] button')).toBeNull()
+  button.click()
+  await Promise.resolve()
+  expect(form.querySelectorAll('[data-lookup] button')).toHaveLength(1)
+  expect(apple.value).toBe('')
+  form.querySelector('[data-lookup] button').click()
+  expect(apple.value).toBe('https://music.apple.com/it/song/1')
+  expect(form.querySelector('[data-code=spotify_track]').value).toBe('existing')
+})

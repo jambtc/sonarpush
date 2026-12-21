@@ -17,6 +17,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from pydantic import Field, StrictBool, field_validator
+from pydantic_core import PydanticCustomError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -65,6 +66,7 @@ from app.services import (
     stem_backing_jobs,
     stem_midi,
     stems,
+    store_links,
     track_collections,
     vault,
     wav_container,
@@ -74,7 +76,7 @@ from app.services import distribution as d
 from app.services import generation as g
 from app.services import track_archive as archive
 from app.services import tracklist as tl
-from app.web import templates
+from app.web import templates, translate
 
 router = APIRouter(dependencies=[Depends(require_user)], tags=["catalog"])
 
@@ -507,24 +509,21 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
             track.title,
             catalog_state.artist,
             catalog_state.language,
-            catalog_state.explicit is not None,
             catalog_state.instrumental is not None,
             catalog_state.has_featured is not None,
-            catalog_state.composition_type is not None,
-            catalog_state.previously_released is not None,
             catalog_state.artist_profile_existing is not None,
         )
     )
     if catalog_state.has_featured and not catalog_state.featured:
         brano_ready = False
-    if catalog_state.previously_released and not catalog_state.original_release_date:
-        brano_ready = False
     if catalog_state.artist_profile_existing and not (
         catalog_state.spotify_artist_url or catalog_state.apple_artist_url
     ):
         brano_ready = False
-    credits_ready = catalog_state.rights_confirmed and any(
-        credit.role in ("songwriter", "composer") for credit in catalog_state.credits
+    credits_ready = (
+        catalog_state.composition_type is not None
+        and catalog_state.rights_confirmed
+        and any(c.role in ("songwriter", "composer") for c in catalog_state.credits)
     )
     if catalog_state.composition_type == "cover":
         credits_ready = credits_ready and all(
@@ -570,7 +569,7 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         "crediti": tab_state(credits_ready),
         "file": tab_state(original is not None),
         "copertina": tab_state(
-            any(row["role"] == "cover" and row["available"] for row in media)
+            any(row["selected_cover"] and row["available"] for row in media)
         ),
         "release": tab_state(
             bool(release_items)
@@ -687,6 +686,11 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         "promo_background_blur": (
             latest_promo_job.payload if latest_promo_job else {}
         ).get("background_blur", 28),
+        "promo_title": (
+            latest_promo_job.payload["overlay_title"]
+            if latest_promo_job and "overlay_title" in latest_promo_job.payload
+            else track.title[:100]
+        ),
         "promo_cta_text": str(
             (latest_promo_job.payload if latest_promo_job else {}).get(
                 "cta_text", "LISTEN TO SPOTIFY"
@@ -887,6 +891,7 @@ def dossier(
             "csrf_token": request.session.get("csrf", ""),
             "track": track,
             "track_row": tl.row_info(session, track),
+            "status_labels": tl.STATUS_LABELS,
             "conclusion": conclusion,
             "info": info,
             "focused_releases": focused_releases,
@@ -1049,6 +1054,15 @@ class CatalogIn(d.Catalog):
     expected_revision: int = Field(ge=0)
 
 
+def _check_catalog_revision(track: Track, expected_revision: int) -> None:
+    if track.catalog_revision != expected_revision:
+        raise HTTPException(
+            409,
+            "Il brano e' stato modificato altrove nel frattempo. "
+            "Ricarica la pagina e riapplica le modifiche.",
+        )
+
+
 def _apply_catalog_update(
     session: Session,
     track_id: int,
@@ -1060,12 +1074,7 @@ def _apply_catalog_update(
 ) -> dict:
     g.vault_lock(session)
     track = get(session, Track, track_id)
-    if track.catalog_revision != expected_revision:
-        raise HTTPException(
-            409,
-            "Il brano e' stato modificato altrove nel frattempo. "
-            "Ricarica la pagina e riapplica le modifiche.",
-        )
+    _check_catalog_revision(track, expected_revision)
     changing_profile = track_fields and "artist_profile_id" in track_fields
     if track.artist_profile_id and "artist" in fields and not changing_profile:
         profile = session.get(ArtistProfile, track.artist_profile_id)
@@ -1074,6 +1083,12 @@ def _apply_catalog_update(
     track.catalog = {**track.catalog, **fields} if merge else fields
     for key, value in (track_fields or {}).items():
         setattr(track, key, value)
+    if track_fields and "title" in track_fields:
+        session.add(
+            AuditEvent(
+                kind="track.updated", subject=f"track:{track_id}", detail=track.title
+            )
+        )
     track.catalog_revision += 1
     session.add(AuditEvent(kind="catalog.updated", subject=f"track:{track_id}"))
     g.touch(session, track_id)
@@ -1094,13 +1109,21 @@ def update_catalog(
     )
 
 
-class BranoIn(d.Input):
+class CompositionIn(d.Input):
+    composition_type: Literal["original", "cover"] | None = None
+    cover_original_artist: str = Field(default="", max_length=255)
+    cover_original_title: str = Field(default="", max_length=255)
+    cover_license_confirmed: bool = False
+
+
+class BranoIn(CompositionIn):
     """Sottoinsieme del catalogo di competenza del tab Brano (SIP-0026):
 
     campi assenti da questo modello non vengono toccati, a differenza del
     PUT completo sopra che sostituisce l'intero catalogo.
     """
 
+    title: str | None = Field(default=None, min_length=1, max_length=255)
     artist: str = Field(default="", max_length=255)
     artist_profile_id: int | None = Field(default=None, ge=1)
     featured: str = Field(default="", max_length=1000)
@@ -1109,10 +1132,6 @@ class BranoIn(d.Input):
     explicit: bool | None = None
     instrumental: bool | None = None
     has_featured: bool | None = None
-    composition_type: Literal["original", "cover"] | None = None
-    cover_original_artist: str = Field(default="", max_length=255)
-    cover_original_title: str = Field(default="", max_length=255)
-    cover_license_confirmed: bool = False
     previously_released: bool | None = None
     original_release_date: date | None = None
     artist_profile_existing: bool | None = None
@@ -1127,7 +1146,9 @@ def update_brano(
 ):
     values = payload.model_dump(mode="json", exclude={"expected_revision"})
     updates = {key: values[key] for key in payload.model_fields_set if key in values}
-    track_fields = None
+    track_fields: dict = {}
+    if updates.pop("title", None) is not None:
+        track_fields["title"] = payload.title
     if "artist_profile_id" in payload.model_fields_set:
         profile = (
             get(session, ArtistProfile, payload.artist_profile_id)
@@ -1136,7 +1157,7 @@ def update_brano(
         )
         updates.pop("artist_profile_id", None)
         updates.update(artist_profiles.catalog_fields(profile))
-        track_fields = {"artist_profile_id": profile.id if profile else None}
+        track_fields["artist_profile_id"] = profile.id if profile else None
     return _apply_catalog_update(
         session,
         track_id,
@@ -1150,7 +1171,9 @@ def update_brano(
 class ArtistProfileIn(d.Input):
     name: str = Field(min_length=1, max_length=255)
     existing_on_stores: bool | None = None
-    links: dict[str, str] = Field(default_factory=dict, max_length=7)
+    links: dict[str, str] = Field(
+        default_factory=dict, max_length=len(artist_profiles.PLATFORMS)
+    )
     notes: str = Field(default="", max_length=1000)
 
 
@@ -1346,11 +1369,13 @@ def delete_artist_profile(
     return {"ok": True}
 
 
-class CreditiIn(d.Input):
+class CreditiIn(CompositionIn):
     """Sottoinsieme del catalogo di competenza del tab Crediti e diritti."""
 
+    deposit: d.Deposit | None = None
     credits: list[d.Credit] = Field(default_factory=list, max_length=100)
     rights_confirmed: bool = False
+    recording_owner: str = Field(default="", max_length=255)
     related_rights: str = Field(default="", max_length=2000)
     publisher: str = Field(default="", max_length=255)
     label: str = Field(default="", max_length=255)
@@ -1368,6 +1393,8 @@ def update_crediti(
 ):
     values = payload.model_dump(mode="json", exclude={"expected_revision"})
     updates = {key: values[key] for key in payload.model_fields_set if key in values}
+    if payload.deposit is None:
+        updates.pop("deposit", None)
     return _apply_catalog_update(
         session,
         track_id,
@@ -2713,6 +2740,7 @@ def generate_text(
 
 
 class CoverAdaptIn(d.Input):
+    confirm: bool = False
     mode: Literal["crop", "contain"] = "crop"
     focal_x: float = Field(default=0.5, ge=0, le=1)
     focal_y: float = Field(default=0.5, ge=0, le=1)
@@ -2786,6 +2814,7 @@ def create_youtube_video(
 
 
 class PromoVideoIn(d.Input):
+    overlay_title: str | None = Field(default=None, max_length=100)
     background_blur: int = Field(default=28, ge=0, le=60)
     image_id: int = Field(ge=1)
     background_image_id: int | None = Field(default=None, ge=1)
@@ -2829,6 +2858,7 @@ def create_promo_video(
             payload.gradient,
             payload.cta_text,
             user.id,
+            overlay_title=payload.overlay_title,
             background_blur=payload.background_blur,
         )
     except promo_video.PromoVideoError as exc:
@@ -2901,7 +2931,8 @@ def adapt_cover(
         session,
         get(session, TrackMedia, media_id),
         user.id,
-        payload.model_dump(mode="json"),
+        payload.model_dump(mode="json", exclude={"confirm"}),
+        confirm=payload.confirm,
     )
     session.commit()
     kick_dispatcher()
@@ -3027,7 +3058,16 @@ class Member(d.Input):
     position: int = Field(ge=1, le=999)
 
 
+class TrackDeclarations(d.Input):
+    track_id: int = Field(ge=1)
+    expected_revision: int = Field(ge=0)
+    explicit: bool | None
+    previously_released: bool | None
+    original_release_date: date | None
+
+
 class ReleaseIn(d.Input):
+    declarations: TrackDeclarations | None = None
     title: str = Field(min_length=1, max_length=255)
     kind: Literal["single", "ep", "album"] = "single"
     data: d.ReleaseData = Field(default_factory=d.ReleaseData)
@@ -3043,6 +3083,19 @@ def save_release(session, release, payload):
             raise HTTPException(409, "Brano o posizione duplicati.")
         positions.add((member.disc, member.position))
         tracks.add(member.track_id)
+    declarations = payload.declarations
+    if declarations is not None:
+        if declarations.track_id not in tracks:
+            raise HTTPException(422, "Il brano dichiarato non fa parte della release.")
+        track = get(session, Track, declarations.track_id)
+        _check_catalog_revision(track, declarations.expected_revision)
+        fields = declarations.model_dump(
+            mode="json", exclude={"track_id", "expected_revision"}
+        )
+        if any(track.catalog.get(k) != v for k, v in fields.items()):
+            track.catalog = {**track.catalog, **fields}
+            track.catalog_revision += 1
+            session.add(AuditEvent(kind="catalog.updated", subject=f"track:{track.id}"))
     release.title, release.kind, release.data = (
         payload.title,
         payload.kind,
@@ -3312,8 +3365,16 @@ class Receipt(d.Input):
     @field_validator("submitted_at")
     @classmethod
     def aware(cls, value):
-        if value.tzinfo is None or value > g.now():
-            raise ValueError("Data consegna passata con fuso orario richiesta")
+        if value.tzinfo is None:
+            raise ValueError(translate("Enter a delivery time with a time zone."))
+        if value > g.now():
+            raise PydanticCustomError(
+                "future_delivery",
+                translate(
+                    "Delivery cannot be in the future. "
+                    "Enter the actual date and time of submission."
+                ),
+            )
         return value
 
 
@@ -3425,6 +3486,11 @@ TRACK_CODE_KINDS = (
         "Riferimento del distributore",
         "Codice interno del distributore",
     ),
+    ("youtube_video", "YouTube · video", "https://youtu.be/…"),
+    ("youtube_music", "YouTube Music", "https://music.youtube.com/watch?v=…"),
+    ("apple_music", "Apple Music", "https://music.apple.com/it/…"),
+    ("itunes", "iTunes Store", "https://itunes.apple.com/it/…"),
+    ("deezer", "Deezer", "https://www.deezer.com/track/…"),
     ("store_url", "Altro collegamento", "https://…"),
 )
 RELEASE_CODE_KINDS = (
@@ -3487,6 +3553,25 @@ def codes_for(session: Session, track: Track, releases: list) -> dict:
             if row.kind not in {k for k, _, _ in TRACK_CODE_KINDS + RELEASE_CODE_KINDS}
         ],
     }
+
+
+class LinkLookup(d.Input):
+    isrc: str = Field(min_length=12, max_length=15)
+
+
+@router.post(
+    "/api/catalog/tracks/{track_id}/store-links", dependencies=[Depends(require_csrf)]
+)
+def lookup_store_links(
+    track_id: int,
+    payload: LinkLookup,
+    session: Session = Depends(get_session),
+):
+    get(session, Track, track_id)
+    try:
+        return store_links.lookup(payload.isrc, get_settings().sp_musicfetch_token)
+    except archive.ArchiveError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 class CodeIn(d.Input):

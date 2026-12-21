@@ -11,7 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from app.config import get_settings
 from app.db import Base
 from app.models import GenerationJob, Track, TrackMedia, User
-from app.services import stems
+from app.services import music_analysis, stems
 from app.services import track_archive as archive
 from tests.conftest import _csrf_from
 
@@ -147,6 +147,8 @@ def test_execute_produces_six_stems_and_keeps_master_intact(
     # modello reale pesa decine di MB e viene verificato dall'entrypoint del
     # worker; scaricarlo nella CI renderebbe questo test dipendente dalla rete.
     monkeypatch.setattr(stems, "verify_model", lambda: archive_env / "model.th")
+    monkeypatch.setattr(enabled, "sp_music_analysis_enabled", True)
+    monkeypatch.setattr(enabled, "sp_music_analysis_deep_enabled", True)
     real_process_run = stems.process.run
 
     def fake_demucs(command, **_kwargs):
@@ -206,6 +208,29 @@ def test_execute_produces_six_stems_and_keeps_master_intact(
                 assert row.stem_role in stems.STEM_NAMES
                 assert row.source_media_id == source.id
                 assert archive.available(row)
+
+            measured = job.payload["instrumentation"]
+            assert set(measured["relative_levels_db"]) == set(stems.STEM_NAMES)
+            assert measured["detected"]
+            assert session.get(Track, track_id).music_style_analysis is None
+            profile = music_analysis._from_stems(session, source, instrumental=True)
+            assert profile["stem_run_id"] == job.id
+            assert "vocals" not in {item["role"] for item in profile["detected"]}
+
+            # Existing separations without measurements use the archived WAVs.
+            original = job.payload
+            job.payload = {k: v for k, v in original.items() if k != "instrumentation"}
+            session.flush()
+            assert music_analysis._from_stems(session, source, True) == profile
+
+            for field, value in (("source_sha256", "other"), ("amplitude_contract", "")):
+                job.payload = {**original, field: value}
+                session.flush()
+                assert music_analysis._from_stems(session, source, True) is None
+            job.payload = original
+            stem_rows[0].source_media_id = None
+            session.flush()
+            assert music_analysis._from_stems(session, source, True) is None
     finally:
         with factory() as session:
             for table in reversed(Base.metadata.sorted_tables):

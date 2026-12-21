@@ -38,7 +38,6 @@ def test_the_tabs_follow_the_order_of_the_work(logged_client, track):
         "documentazione",
         "file",
         "foto",
-        "copertina",
         "video",
         "materiali",
         "release",
@@ -51,8 +50,8 @@ def test_the_tabs_follow_the_order_of_the_work(logged_client, track):
 def test_the_rights_sections_follow_the_work(logged_client, track):
     """Chi ha scritto l'opera, dove e' depositata, con quali prove."""
     panel = _panel(logged_client.get(f"/brani/{track.id}").text, "diritti")
-    order = re.findall(r'data-section="(\w+)"', panel)
-    assert order == ["crediti", "depositi"]
+    assert panel.index('id="crediti"') < panel.index('id="depositi"')
+    assert 'data-section-index="diritti"' not in panel
 
 
 def test_the_codes_are_a_tab_of_their_own(logged_client, track):
@@ -64,32 +63,14 @@ def test_the_codes_are_a_tab_of_their_own(logged_client, track):
     assert "codici-form" not in panel
 
 
-def test_only_the_first_section_is_on_the_page(logged_client, track):
+def test_credits_and_deposit_are_visible_and_named(logged_client, track):
     panel = _panel(logged_client.get(f"/brani/{track.id}").text, "diritti")
-    assert 'id="crediti" role="tabpanel">' in panel
-    for hidden in ("depositi",):
-        assert f'id="{hidden}" role="tabpanel" hidden>' in panel, hidden
-
-
-def test_every_section_has_exactly_one_save(logged_client, track):
-    """Niente comandi doppi nella stessa sezione (SIP-0058)."""
-    panel = _panel(logged_client.get(f"/brani/{track.id}").text, "diritti")
+    assert '<article id="crediti" aria-labelledby="credits-heading">' in panel
+    assert '<aside id="depositi" aria-labelledby="deposit-heading">' in panel
+    assert 'data-goto-tab="documentazione"' in panel
     for form in ("crediti-form", "deposito-form"):
-        assert form in panel, form
-    for section in ("crediti", "depositi"):
-        body = panel.split(f'id="{section}" role="tabpanel"', 1)[1].split(
-            "</section>", 1
-        )[0]
-        assert body.count('type="submit"') == 1, section
-
-
-def test_the_index_is_a_tablist_usable_by_a_reader(logged_client, track):
-    panel = _panel(logged_client.get(f"/brani/{track.id}").text, "diritti")
-    index = panel.split('data-section-index="diritti"', 1)[1].split("</div>", 1)[0]
-    assert 'role="tablist"' in panel
-    assert index.count('role="tab"') == 2
-    assert index.count("aria-controls=") == 2
-    assert index.count('aria-selected="true"') == 1
+        body = panel.split(f'id="{form}"', 1)[1].split("</form>", 1)[0]
+        assert body.count('type="submit"') == 1
 
 
 # ── stato ───────────────────────────────────────────────────────────────────
@@ -113,6 +94,10 @@ def test_credits_alone_do_not_make_the_tab_ready(logged_client, db_session, trac
     }
     db_session.commit()
     status = _status(logged_client, track.id)
+    assert status["crediti"]["code"] == "todo"
+    track.catalog = {**track.catalog, "composition_type": "original"}
+    db_session.commit()
+    status = _status(logged_client, track.id)
     assert status["crediti"]["code"] == "ready"
     assert status["diritti"]["code"] == "todo", "manca ancora il deposito"
 
@@ -120,13 +105,6 @@ def test_credits_alone_do_not_make_the_tab_ready(logged_client, db_session, trac
 def test_the_codes_report_missing_post_publication_fields(logged_client, track):
     """Li rilascia il distributore dopo la consegna, non l'autore."""
     assert _status(logged_client, track.id)["identificativi"]["code"] == "todo"
-
-
-def test_each_section_declares_its_own_state(logged_client, track):
-    """Unendo tre tab si perderebbe quale delle parti manca."""
-    panel = _panel(logged_client.get(f"/brani/{track.id}").text, "diritti")
-    index = panel.split('data-section-index="diritti"', 1)[1].split("</div>", 1)[0]
-    assert index.count('<small class="tab-state') == 2  # crediti e depositi
 
 
 # ── collegamenti ────────────────────────────────────────────────────────────
@@ -143,8 +121,8 @@ def test_the_old_anchors_still_name_something(logged_client, track):
 def test_one_mechanism_drives_every_group_of_sections(logged_client, track):
     """Due copie uguali diventano due comportamenti al primo ritocco."""
     page = logged_client.get(f"/brani/{track.id}").text
-    groups = set(re.findall(r'data-section-index="(\w+)"', page))
-    assert groups == {"audio", "materiali", "diritti", "documentazione"}
+    groups = set(re.findall(r'data-section-index="([\w-]+)"', page))
+    assert groups == {"materiali", "video-sections", "release-phases"}
     script = Path("app/static/catalog.js").read_text()
     assert "data-section-index" in script
     assert "sonarpushShowAudioSection" not in script
@@ -271,9 +249,9 @@ def test_saving_the_canvas_reason_keeps_the_credits(logged_client, db_session, t
     )
     assert saved.status_code == 200, saved.text
     db_session.expire_all()
-    catalog = logged_client.get(f"/api/catalog/tracks/{track.id}").json()["track"][
-        "catalog"
-    ]
+    detail = logged_client.get(f"/api/catalog/tracks/{track.id}").json()
+    assert detail["tab_status"]["video"]["code"] == "ready"
+    catalog = detail["track"]["catalog"]
     assert catalog["canvas_skip_reason"] == "nessun Canvas"
     assert catalog["publisher"] == "Editore Mio"
     assert [c["name"] for c in catalog["credits"]] == ["Chi Scrive"]
@@ -333,7 +311,7 @@ def test_release_codes_appear_only_with_a_release(logged_client, track):
 def test_the_rights_checkbox_is_last(logged_client, track):
     """E' l'ultima cosa che si fa, non una in mezzo alle altre."""
     panel = _panel(logged_client.get(f"/brani/{track.id}").text, "diritti")
-    body = panel.split('id="crediti" role="tabpanel"', 1)[1].split("</section>", 1)[0]
+    body = panel.split('id="crediti-form"', 1)[1].split("</form>", 1)[0]
     assert body.index("rights_confirmed") > body.index('name="publisher"')
     assert body.index("rights_confirmed") < body.index('type="submit"')
 
@@ -494,9 +472,9 @@ def test_documents_have_their_own_desktop_and_mobile_tab(logged_client, track):
     page = logged_client.get(f"/brani/{track.id}").text
     panel = _panel(page, "documentazione")
     assert 'data-mobile-tab="documentazione"' in page
-    assert re.findall(r'data-section="(\w+)"', panel) == ["documenti", "partitura"]
-    assert 'data-section-of="documentazione" id="documenti"' in panel
-    assert 'data-section-of="documentazione" id="partitura"' in panel
+    assert '<div id="documenti">' in panel
+    assert '<div id="partitura">' in panel
+    assert "Archivio del brano" in panel
     assert "documento-form" in panel and "partitura-form" in panel
     rights = _panel(page, "diritti")
     assert "documento-form" not in rights and "partitura-form" not in rights
@@ -604,3 +582,45 @@ def test_conclusion_panel_and_promotion_status(logged_client, db_session, track)
     panel = _panel(logged_client.get(f"/brani/{track.id}").text, "concludi")
     assert f'data-reopen="{track.id}"' in panel
     assert "data-conclude=" not in panel
+
+
+def test_save_credits_and_deposit_together(logged_client, db_session, track):
+    track.catalog = {"related_rights": "Nota storica"}
+    db_session.commit()
+    url = f"/api/catalog/tracks/{track.id}/crediti"
+    headers = {"X-CSRF-Token": _csrf_from(logged_client.get("/").text)}
+    payload = {
+        "expected_revision": 0,
+        "recording_owner": "Titolare",
+        "credits": [{"name": "Autore", "role": "composer", "dem_share": 50}],
+        "deposit": {"deposit_id": "ABC", "state": "in_lavorazione"},
+    }
+    assert logged_client.put(url, json=payload).status_code == 400
+    invalid = {"X-CSRF-Token": "invalid"}
+    assert logged_client.put(url, json=payload, headers=invalid).status_code == 403
+    assert logged_client.put(url, json=payload, headers=headers).status_code == 200
+    assert logged_client.put(url, json=payload, headers=headers).status_code == 409
+    db_session.refresh(track)
+    assert track.catalog_revision == 1
+    assert track.catalog["deposit"]["deposit_id"] == "ABC"
+    assert track.catalog["credits"][0]["dem_share"] == 50
+    assert track.catalog["related_rights"] == "Nota storica"
+    assert track.catalog["recording_owner"] == "Titolare"
+
+
+def test_public_links_save_independently(logged_client, track):
+    url = f"/api/catalog/tracks/{track.id}/codici"
+    headers = {"X-CSRF-Token": _csrf_from(logged_client.get("/").text)}
+    for kind, value in (
+        ("youtube_video", "https://youtu.be/abcd"),
+        ("youtube_music", "https://music.youtube.com/watch?v=abcd"),
+        ("apple_music", "https://music.apple.com/it/song/123"),
+        ("itunes", "https://itunes.apple.com/it/song/123"),
+    ):
+        data = {"codes": [{"kind": kind, "value": value}]}
+        assert logged_client.put(url, json=data, headers=headers).status_code == 200
+    page = logged_client.get(f"/brani/{track.id}").text
+    assert "https://youtu.be/abcd" in page
+    assert "https://itunes.apple.com/it/song/123" in page
+    bad = {"kind": "youtube_video", "value": "https://youtube.com.example.org/video"}
+    assert logged_client.put(url, json={"codes": [bad]}, headers=headers).is_client_error

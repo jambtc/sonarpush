@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Applicazione
     sp_env: str = "dev"
     sp_debug: bool = True
+    sp_musicfetch_token: str = Field(default="", repr=False)
     sp_base_url: str = "http://localhost:30210"
     sp_secret_key: str = "change-me-secret-key"
     tz: str = "Europe/Rome"

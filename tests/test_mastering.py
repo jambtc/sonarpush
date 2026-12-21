@@ -161,7 +161,7 @@ def test_execute_masters_against_reference_and_keeps_original(
             session.commit()
 
 
-def test_dossier_shows_mastering_form_only_when_enabled(
+def test_dossier_uses_workbench_even_when_reference_mastering_is_enabled(
     logged_client, db_session, user, track, archive_env, master_bytes, enabled
 ):
     media = archive.store(
@@ -170,8 +170,8 @@ def test_dossier_shows_mastering_form_only_when_enabled(
     db_session.commit()
 
     on = logged_client.get(f"/brani/{track.id}")
-    assert "Crea versione masterizzata" in on.text
-    assert f'data-mastering-media="{media.id}"' in on.text
+    assert 'data-vue-island="audio-workbench"' in on.text
+    assert f'data-mastering-media="{media.id}"' not in on.text
 
 
 def test_dossier_hides_mastering_form_when_disabled(
@@ -225,7 +225,6 @@ def test_the_improvements_are_not_behind_a_menu(
     assert "Tipo di intervento" not in page
     assert "Migliora questo master" not in page
     assert "data-improve-select" not in page
-    # I comandi restano, e non sono nascosti.
-    assert "data-mastering-form" in page
-    assert "improve-panel" in page
-    assert "hidden" not in page.split('class="improve-panel"', 1)[1].split(">", 1)[0]
+    assert "data-mastering-form" not in page
+    assert "improve-panel" not in page
+    assert 'data-vue-island="audio-workbench"' in page

@@ -201,6 +201,8 @@ def enqueue(
         "title": track.title[: 255 if youtube else 100],
         "uploader_id": user_id,
     }
+    if not youtube and overlay_title is not None:
+        payload["title"] = payload["overlay_title"] = overlay_title.strip()
     if not youtube and image is not None and image.role in {"video", "canvas"}:
         payload["visual_video"] = True
         payload["visual_size"] = _canvas_size(image, round(760 * width / 1080))

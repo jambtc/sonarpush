@@ -151,7 +151,7 @@ def test_normal_video_renders_with_only_master_audio(db_session, user, media, yo
 
 @pytest.mark.parametrize("mode", ["crop", "contain"])
 def test_canvas_adaptation_is_silent_and_preserves_original(
-    db_session, user, media, mode
+    logged_client, db_session, user, media, mode
 ):
     track, audio, photo, video = media
     original = archive.media_path(video).read_bytes()
@@ -174,6 +174,16 @@ def test_canvas_adaptation_is_silent_and_preserves_original(
     assert "original-private-tag" not in json.dumps(probe(result))
     assert archive.media_path(video).read_bytes() == original
     assert not result.technical.get("canvas_warning")
+    page = logged_client.get(f"/brani/{track.id}").text
+    gallery = page.split('class="canvas-sources"', 1)[1].split("</section>", 1)[0]
+    cards = gallery.split('<article class="video-result"')[1:]
+    assert len(cards) == 2
+    for card, item in zip(cards, (result, video), strict=True):
+        assert f'href="/api/catalog/media/{item.id}/download"' in card
+        assert 'class="video-download"' in card
+        assert f'data-delete-media="{item.id}"' in card
+    assert "muted loop" in cards[0]
+    assert f'data-canvas-adapt="{video.id}"' in cards[1]
 
 
 def test_canvas_adapt_api_validation_dedupe_and_progress(
@@ -213,7 +223,10 @@ def test_canvas_adapt_api_validation_dedupe_and_progress(
         == response.json()["id"]
     )
     page = logged_client.get(f"/brani/{track.id}").text
-    assert f'data-canvas-adapt="{video.id}"' in page
+    assert "Audio dei video" not in page
+    assert f'class="art-workspace" data-canvas-adapt="{video.id}"' in page
+    editor = page.split(f'data-canvas-adapt="{video.id}"', 1)[1].split("</form>", 1)[0]
+    assert editor.index("data-adapt-preview") < editor.index('name="start"')
     assert f'data-generation-job="{response.json()["id"]}"' in page
     cancelled = logged_client.post(
         f'/api/generation-jobs/{response.json()["id"]}/cancel', json={}, headers=csrf

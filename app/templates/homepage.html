@@ -1,64 +1,94 @@
 {% extends "base.html" %}
-{% block title %}Brani · sonarpush{% endblock %}
+{% block title %}{{ translate('Tracks') }} · sonarpush{% endblock %}
 {% block body_class %}page-tracks{% endblock %}
-{% block eyebrow %}Catalogo operativo{% endblock %}
-{% block page_title %}I tuoi brani{% endblock %}
-{% block page_subtitle %}Riprendi lavoro dal punto giusto.{% endblock %}
-{% block page_actions %}<a class="button button-ghost" href="/raccolte"><svg><use href="/static/icons.svg#list"></use></svg>Raccolte</a><button type="button" class="button button-primary" id="new-track" data-new-track><svg><use href="/static/icons.svg#plus"></use></svg>Nuovo brano</button>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
+<div class="list-shell">
+<nav class="list-menu" aria-label="{{ translate('Tracks and registries') }}">
+  <h2>{{ translate('Catalog') }}</h2>
+  <ul><li><a class="list-menu-item" href="/" aria-current="page"><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Tracks') }}</span></a></li></ul>
+  <h2>{{ translate('Playlists') }}</h2>
+  <ul>
+    {% for collection in collections %}<li><a class="list-menu-item" href="/raccolte#collection-{{ collection.id }}"><svg aria-hidden="true"><use href="/static/icons.svg#list"></use></svg><span class="name">{{ collection.title }}</span><span class="count">{{ collection.track_ids|length }}</span></a></li>{% endfor %}
+    <li><a class="list-menu-item is-add" href="/raccolte/nuova"><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg><span class="name">{{ translate('New playlist') }}</span></a></li>
+  </ul>
+  <h2>{{ translate('Registries') }}</h2>
+  <ul>
+    <li><a class="list-menu-item" href="/artisti"><svg aria-hidden="true"><use href="/static/icons.svg#user"></use></svg><span class="name">{{ translate('Artists') }}</span></a></li>
+    <li><a class="list-menu-item" href="/anagrafiche/etichette"><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Labels') }}</span></a></li>
+    <li><a class="list-menu-item" href="/anagrafiche/distributori"><svg aria-hidden="true"><use href="/static/icons.svg#spark"></use></svg><span class="name">{{ translate('Distributors') }}</span></a></li>
+    <li><a class="list-menu-item" href="/anagrafiche/enti"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Deposit bodies') }}</span></a></li>
+  </ul>
+  <ul class="list-menu-end"><li><a class="list-menu-item" href="/archivio"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Archive') }}</span></a></li></ul>
+  <div data-vue-island="command-palette"></div>
+</nav>
 <div id="homepage" data-track-count="{{ result.rows|length }}">
   <div id="homepage-message" role="status" aria-live="polite"></div>
-  <section class="metric-strip" aria-label="Riepilogo catalogo">
-    <a href="/?vista=aperti" class="metric-card"><span class="metric-icon metric-violet">●</span><span><small>Da completare</small><strong>{{ summary.open }}</strong></span></a>
-    <a href="/?vista=aperti&amp;stato=ready" class="metric-card"><span class="metric-icon metric-green">✓</span><span><small>Pronti per consegna</small><strong>{{ summary.ready }}</strong></span></a>
-    <div class="metric-card"><span class="metric-icon metric-cyan">↻</span><span><small>Job in corso</small><strong>{{ summary.active_jobs }}</strong></span></div>
-  </section>
-  <section class="catalog-toolbar" aria-label="Filtri catalogo">
-    <nav class="segmented" aria-label="Vista lavorazione">
-      <a href="{{ page_url(vista='aperti', pagina=1) }}" class="{{ 'current' if result.view == 'aperti' }}">Aperti</a>
-      <a href="{{ page_url(vista='tutti', pagina=1) }}" class="{{ 'current' if result.view == 'tutti' }}">Tutti</a>
-      <a href="{{ page_url(vista='conclusi', pagina=1) }}" class="{{ 'current' if result.view == 'conclusi' }}">Conclusi</a>
+  <div class="catalog-head">
+    <div><h1>{{ translate('Tracks') }}</h1>
+    <p class="catalog-summary"><a href="/?vista=aperti">{{ summary.open }} {{ 'aperto' if summary.open == 1 else 'aperti' }}</a>, <a href="/?vista=aperti&amp;stato=ready">{{ summary.ready }} {{ 'pronto' if summary.ready == 1 else 'pronti' }} per la consegna</a>.
+    {% if summary.active_jobs %}<span aria-hidden="true">·</span>
+    <span>{{ translate_format('Jobs running: {count}', {'count': summary.active_jobs}) }}</span>{% endif %}
+    </p></div>
+    <button type="button" class="button button-primary" id="new-track" data-new-track><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New track') }}</button>
+  </div>
+  <section class="catalog-toolbar" aria-label="{{ translate('Catalog filters') }}">
+    <nav class="segmented" aria-label="{{ translate('Work view') }}">
+      <a href="{{ page_url(vista='aperti', pagina=1) }}" class="{{ 'current' if result.view == 'aperti' }}">{{ translate('Open') }}</a>
+      <a href="{{ page_url(vista='tutti', pagina=1) }}" class="{{ 'current' if result.view == 'tutti' }}">{{ translate('All') }}</a>
+      <a href="{{ page_url(vista='conclusi', pagina=1) }}" class="{{ 'current' if result.view == 'conclusi' }}">{{ translate('Closed') }}</a>
     </nav>
     <form method="get" action="/" class="catalog-search">
       <input type="hidden" name="vista" value="{{ result.view }}"><input type="hidden" name="pagina" value="1">
-      <label><span class="sr-only">Ricerca</span><input type="search" name="q" value="{{ result.q }}" maxlength="255" placeholder="Cerca titolo, artista o codice"></label>
-      <details class="filter-drawer"><summary>Filtri{% if result.status %}<span class="filter-count">1</span>{% endif %}</summary><div class="filter-panel">
-        <label>Stato<select name="stato"><option value="">Tutti gli stati</option>{% for code, label in status_labels.items() %}<option value="{{ code }}" {{ 'selected' if result.status == code }}>{{ label }}</option>{% endfor %}</select></label>
-        <label>Ordina<select name="ordina"><option value="release_date" {{ 'selected' if result.sort == 'release_date' }}>Data pubblicazione</option><option value="updated_at" {{ 'selected' if result.sort == 'updated_at' }}>Ultimo aggiornamento</option><option value="title" {{ 'selected' if result.sort == 'title' }}>Titolo</option></select></label>
-        <label>Direzione<select name="direzione"><option value="desc" {{ 'selected' if result.order == 'desc' }}>Decrescente</option><option value="asc" {{ 'selected' if result.order == 'asc' }}>Crescente</option></select></label>
-        <label>Per pagina<select name="per_pagina">{% for size in page_sizes %}<option value="{{ size }}" {{ 'selected' if result.page_size == size }}>{{ size }}</option>{% endfor %}</select></label>
-        <button type="submit" class="button button-primary">Applica</button>
+      <label class="catalog-query"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><span class="sr-only">{{ translate('Search') }}</span><input type="search" name="q" value="{{ result.q }}" maxlength="255" placeholder="{{ translate('Search title, artist or code') }}" data-list-search></label>
+        <label class="catalog-sort"><span class="sr-only">{{ translate('Sort by') }}</span><select name="ordina"><option value="release_date" {{ 'selected' if result.sort == 'release_date' }}>{{ translate('Release date') }}</option><option value="updated_at" {{ 'selected' if result.sort == 'updated_at' }}>{{ translate('Last update') }}</option><option value="title" {{ 'selected' if result.sort == 'title' }}>{{ translate('Title') }}</option></select></label>
+      <details class="filter-drawer"><summary>{{ translate('Filters') }}{% if result.status %}<span class="filter-count">1</span>{% endif %}</summary><div class="filter-panel">
+        <label>{{ translate('Status') }}<select name="stato"><option value="">{{ translate('All statuses') }}</option>{% for code, label in status_labels.items() %}<option value="{{ code }}" {{ 'selected' if result.status == code }}>{{ label }}</option>{% endfor %}</select></label>
+        <label>{{ translate('Direction') }}<select name="direzione"><option value="desc" {{ 'selected' if result.order == 'desc' }}>{{ translate('Descending') }}</option><option value="asc" {{ 'selected' if result.order == 'asc' }}>{{ translate('Ascending') }}</option></select></label>
+        <label>{{ translate('Per page') }}<select name="per_pagina">{% for size in page_sizes %}<option value="{{ size }}" {{ 'selected' if result.page_size == size }}>{{ size }}</option>{% endfor %}</select></label>
+        <button type="submit" class="button button-primary">{{ translate('Apply') }}</button>
       </div></details>
     </form>
-    <div class="layout-switch" role="group" aria-label="Aspetto elenco"><button type="button" data-catalog-layout="grid" aria-pressed="true">Griglia</button><button type="button" data-catalog-layout="list" aria-pressed="false">Lista</button></div>
   </section>
   {% if catalog_empty %}
-  <section class="empty-stage"><span class="empty-art"><svg><use href="/static/icons.svg#music"></use></svg></span><p class="eyebrow">Primo passo</p><h2>Nessun brano ancora</h2><p>Carica dati, master e copertina. Sonarpush ti guiderà fino alla consegna.</p><button type="button" class="button button-primary" id="new-track-empty" data-new-track>Crea primo brano</button></section>
+  <section class="empty-stage"><span class="empty-art"><svg><use href="/static/icons.svg#music"></use></svg></span><h2>{{ translate('No tracks yet') }}</h2><p>{{ translate('Add data, master and cover. Sonarpush guides you up to delivery.') }}</p><button type="button" class="button button-primary" id="new-track-empty" data-new-track>{{ translate('Create your first track') }}</button></section>
   {% elif not result.rows %}
-  <section class="empty-stage"><h2>Nessun risultato per questi filtri</h2><p>Prova ricerca diversa oppure rimuovi filtri.</p><a class="button button-ghost" href="{{ page_url(vista='aperti', q='', stato='', pagina=1) }}">Azzera filtri</a></section>
+  <section class="empty-stage"><h2>{{ translate('No results for these filters') }}</h2><p>{{ translate('Try a different search or remove the filters.') }}</p><a class="button button-ghost" href="{{ page_url(vista='aperti', q='', stato='', pagina=1) }}">{{ translate('Reset filters') }}</a></section>
   {% else %}
-  <ul class="track-grid">
-    {% for row in result.rows %}
-    <li class="track-card" data-track-row="{{ row.track.id }}">
-      <a class="track-cover" href="/brani/{{ row.track.id }}">
-        {% if row.has_cover %}<img src="/api/tracks/{{ row.track.id }}/artwork?thumbnail=1&amp;v={{ row.track.updated_at.timestamp()|int }}" width="640" height="640" alt="Copertina di {{ row.track.title }}" loading="{{ 'eager' if loop.index <= 4 else 'lazy' }}">
-        {% else %}<span class="cover-empty"><svg><use href="/static/icons.svg#music"></use></svg><small>Copertina mancante</small></span>{% endif %}
-        <span class="cover-shade"></span><span class="track-progress-label">{{ row.progress }}%</span>
-      </a>
-      <div class="track-card-body">
-        <div class="track-heading"><div><h2><a href="/brani/{{ row.track.id }}">{{ row.track.title }}</a></h2><p>{{ row.track.catalog.artist or 'Artista da indicare' }}{% if row.track.catalog.version %} · {{ row.track.catalog.version }}{% endif %}</p></div>{% if row.track.closed_at %}<span class="state state-closed">Concluso</span>{% endif %}</div>
-        <div class="progress-line" role="progressbar" aria-label="Avanzamento" aria-valuenow="{{ row.progress }}" aria-valuemin="0" aria-valuemax="100"><span style="--progress: {{ row.progress }}%"></span></div>
-        <div class="track-phases"><span class="done">Materiali</span><span class="{{ 'done' if row.progress >= 50 }}">Preparazione</span><span class="{{ 'done' if row.progress >= 75 }}">Consegna</span><span class="{{ 'done' if row.progress == 100 }}">Pubblicazione</span></div>
-        <div class="states">{% for state in row.states %}<span class="state state-{{ state }}">{{ status_labels[state] }}</span>{% else %}<span class="state state-draft">Nessuna release</span>{% endfor %}</div>
-        {% if not row.track.closed_at %}<a class="next-step" href="{{ row.next_href }}"><span><small>Prossima azione</small><strong>{{ row.next_action }}</strong></span><b aria-hidden="true">→</b></a>{% endif %}
-        <div class="track-card-foot"><span>{% if row.identifiers %}{{ row.identifiers }} codici confermati{% else %}Codici da registrare{% endif %}</span>{% if row.track.closed_at %}<button type="button" class="text-action" data-reopen="{{ row.track.id }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">Riapri</button><button type="button" class="text-action danger" data-delete-track="{{ row.track.id }}" data-track-title="{{ row.track.title }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">Elimina</button>{% else %}<a class="text-action" href="/brani/{{ row.track.id }}#concludi">Concludi</a>{% endif %}<span class="playlist-host"><button type="button" class="text-action" data-playlist-menu="{{ row.track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ row.track.title }}">Aggiungi alla playlist</button></span></div>
-      </div>
+  <div class="track-columns" aria-hidden="true"><span></span><span></span><span>Titolo</span><span>Stato</span><span>Cosa manca</span><span>Durata</span><span></span></div>
+  <ol class="track-rows" data-track-rows>
+    {% for row in result.rows %}{% set item = listen[row.track.id] %}{% set title = row.track.title %}
+    <li class="track-row{{ ' is-closed' if row.track.closed_at }}" data-track-row="{{ row.track.id }}">
+      {% if item.audio_url %}<button type="button" class="row-play" data-row-play data-play-url="{{ item.audio_url }}" data-play-title="{{ title }}" data-play-artist="{{ item.artist }}" aria-label="{{ translate_format('Listen: {title}', {'title': title}) }}" data-label-play="{{ translate_format('Listen: {title}', {'title': title}) }}" data-label-pause="{{ translate_format('Pause: {title}', {'title': title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>
+      {% else %}<button type="button" class="row-play" disabled aria-label="{{ translate_format('{title}: no master to listen to yet', {'title': title}) }}" title="{{ translate('No master to listen to yet') }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>{% endif %}
+      <a class="row-cover" href="/brani/{{ row.track.id }}" tabindex="-1" aria-hidden="true">{% if row.has_cover %}<img src="/api/tracks/{{ row.track.id }}/artwork?thumbnail=1&amp;v={{ row.track.updated_at.timestamp()|int }}" width="96" height="96" alt="" loading="{{ 'eager' if loop.index <= 8 else 'lazy' }}">{% else %}<span class="cover-empty"><svg><use href="/static/icons.svg#music"></use></svg></span>{% endif %}</a>
+      <div class="track-heading"><h2><a href="/brani/{{ row.track.id }}" data-row-link>{{ title }}</a></h2><p>{{ row.track.catalog.artist or translate('Artist to be set') }}{% if row.track.catalog.version %} · {{ row.track.catalog.version }}{% endif %}</p></div>
+      <div class="states">{% if row.track.closed_at %}<span class="state state-closed">{{ translate('Closed track') }}</span>{% endif %}{% for state in row.states %}<span class="state state-{{ state }}">{{ status_labels[state] }}</span>{% else %}<span class="state state-draft">{{ translate('No release') }}</span>{% endfor %}</div>
+      {% if row.track.closed_at %}<span class="row-next is-done" aria-hidden="true"></span>
+      {% else %}<a class="row-next" href="{{ row.next_href }}">{{ row.next_action }}</a>{% endif %}
+      <span class="row-duration">{% if item.duration %}{{ '%d:%02d'|format(item.duration // 60, item.duration % 60) }}{% else %}<span aria-label="{{ translate('No duration') }}">—</span>{% endif %}</span>
+      <details class="row-menu">
+        <summary aria-label="{{ translate_format('More actions for {title}', {'title': title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#more"></use></svg></summary>
+        <div class="row-menu-panel">
+          {% if row.track.closed_at %}<button type="button" class="text-action" data-reopen="{{ row.track.id }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">{{ translate('Reopen') }}</button><button type="button" class="text-action danger" data-delete-track="{{ row.track.id }}" data-track-title="{{ title }}" data-updated-at="{{ row.track.updated_at.isoformat() }}">{{ translate('Delete') }}</button>{% else %}<a class="text-action" href="/brani/{{ row.track.id }}#concludi">{{ translate('Close the work') }}</a>{% endif %}
+          <span class="playlist-host"><button type="button" class="text-action" data-playlist-menu="{{ row.track.id }}" aria-haspopup="dialog" aria-label="{{ translate_format('Manage playlists for {title}', {'title': title}) }}">{{ translate('Add to playlist') }}</button></span>
+        </div>
+      </details>
     </li>
     {% endfor %}
-  </ul>
-  <nav class="pagination" aria-label="Paginazione">{% if result.page > 1 %}<a href="{{ page_url(pagina=result.page - 1) }}">← Precedente</a>{% endif %}<span>Pagina {{ result.page }} di {{ result.pages }} · {{ result.total }} bran{{ 'o' if result.total == 1 else 'i' }}</span>{% if result.page < result.pages %}<a href="{{ page_url(pagina=result.page + 1) }}">Successiva →</a>{% endif %}</nav>
+  </ol>
+  <nav class="pagination" aria-label="{{ translate('Pagination') }}">{% if result.page > 1 %}<a href="{{ page_url(pagina=result.page - 1) }}">← {{ translate('Previous') }}</a>{% endif %}<span>{{ translate_format('Page {page} of {pages} · 1 track' if result.total == 1 else 'Page {page} of {pages} · {total} tracks', {'page': result.page, 'pages': result.pages, 'total': result.total}) }}</span>{% if result.page < result.pages %}<a href="{{ page_url(pagina=result.page + 1) }}">{{ translate('Next page') }} →</a>{% endif %}</nav>
+  <aside class="collection-player list-player" data-list-player hidden aria-label="{{ translate('Player') }}"><span class="list-player-now"><small>{{ translate('Now playing') }}</small><strong data-list-player-title></strong><span data-list-player-artist></span></span>
+    <div class="queue-controls">
+      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled>⏮</button>
+      <audio controls preload="none" data-list-player-audio></audio>
+      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled>⏭</button>
+    </div>
+    <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
+  </aside>
   {% endif %}
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script type="application/json" data-playlists>{{ collections|tojson }}</script><script src="/static/playlist-menu.js" defer></script>{% if not vite.available %}<script src="/static/homepage.js" defer></script>{% endif %}{% endblock %}

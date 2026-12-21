@@ -154,8 +154,8 @@ def test_the_creation_page_does_not_break_without_a_player(logged_client):
 
     page = logged_client.get("/raccolte/nuova").text
     assert 'id="collection-audio"' not in page
-    script = Path("app/static/collections.js").read_text()
-    assert "if (!player) return;" in script
+    script = Path("frontend/track-rows.js").read_text()
+    assert "if (!audio) return null" in script
 
 
 def test_the_creation_form_has_no_other_fields(logged_client):

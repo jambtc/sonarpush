@@ -11,7 +11,7 @@ beforeEach(() => {
     <select data-youtube-image="2" data-image-url="/2"><option value="">Non usare</option><option value="central">Centrale</option><option value="background" selected>Sfondo</option></select>
     <input type="color" name="color" value="#aabbcc"><input name="overlay_title" value="Titolo"><input type="range" name="background_blur" min="0" max="60" value="28"><output data-youtube-blur-value>28</output>
     <canvas data-youtube-preview></canvas><button type="submit" data-youtube-generate data-ready="true">Genera</button>
-    <audio data-youtube-audio></audio><button type="button" data-youtube-play>Ascolta</button><span data-youtube-play-status></span><p data-youtube-message></p><div data-youtube-pending hidden><strong data-youtube-start-timer>00:00</strong></div></form>`
+    <audio data-youtube-audio></audio><button type="button" data-youtube-play>Ascolta</button><span data-youtube-play-status></span><input type="range" min="0" max="15" step="0.01" value="0" data-youtube-seek><button type="button" data-youtube-mute aria-pressed="false"></button><p data-youtube-message></p><div data-youtube-pending hidden><strong data-youtube-start-timer>00:00</strong></div></form>`
   context = Object.fromEntries(['fillRect', 'save', 'restore', 'drawImage', 'strokeRect', 'fillText'].map(name => [name, vi.fn()]))
   context.measureText = vi.fn(() => ({ width: 120 }))
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
@@ -88,7 +88,7 @@ test('editing and clearing title updates the graphical preview', async () => {
   expect(context.fillText).not.toHaveBeenCalledWith(expect.any(String), 960, 840)
 })
 
-test('live audio preview starts from zero and stops after ten seconds', async () => {
+test('live audio preview supports pause, seek and mute and stops at fifteen seconds', async () => {
   await flush()
   vi.useFakeTimers()
   const audio = form.querySelector('audio')
@@ -105,10 +105,24 @@ test('live audio preview starts from zero and stops after ten seconds', async ()
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
   expect(audio.currentTime).toBe(0)
   expect(analyser.getByteFrequencyData).toHaveBeenCalled()
-  expect(play.textContent).toBe('Ferma anteprima')
-  await vi.advanceTimersByTimeAsync(10000)
+  expect(play.getAttribute('aria-label')).toBe('Pausa anteprima')
+  const seek = form.querySelector('[data-youtube-seek]')
+  seek.value = '4'; seek.dispatchEvent(new Event('input'))
+  expect(audio.currentTime).toBe(4)
+  play.click()
+  expect(play.getAttribute('aria-pressed')).toBe('false')
+  seek.value = '6'; seek.dispatchEvent(new Event('input'))
+  play.click()
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+  expect(audio.currentTime).toBe(6)
+  form.querySelector('[data-youtube-mute]').click()
+  expect(audio.muted).toBe(true)
+  audio.currentTime = 10; frame()
+  expect(form.querySelector('[data-youtube-play-status]').textContent).toBe('0:10 / 0:15')
+  audio.currentTime = 15; audio.dispatchEvent(new Event('timeupdate'))
+  expect(seek.value).toBe('0')
   expect(pause).toHaveBeenCalled()
-  expect(play.textContent).toContain('Ascolta anteprima')
+  expect(play.getAttribute('aria-label')).toBe('Ascolta anteprima')
   expect(cancelAnimationFrame).toHaveBeenCalled()
   vi.useRealTimers()
 })
@@ -176,10 +190,11 @@ test('final audio preview seeks to last ten seconds and stops at song end', asyn
   await flush()
   form.querySelector('[data-youtube-play]').click()
   await flush()
+  expect(form.querySelector('[data-youtube-seek]').max).toBe('10')
   expect(audio.currentTime).toBe(110)
   audio.currentTime = 120
   audio.dispatchEvent(new Event('timeupdate'))
-  expect(form.querySelector('[data-youtube-play]').textContent).toContain('Ascolta anteprima')
+  expect(form.querySelector('[data-youtube-play]').getAttribute('aria-label')).toBe('Ascolta anteprima')
 })
 
 
@@ -219,8 +234,11 @@ test('canvas scene previews muted loop and starts audio from second fifteen', as
   form.querySelector('[data-youtube-play]').click()
   await flush()
   expect(audio.currentTime).toBe(15)
+  const seek = form.querySelector('[data-youtube-seek]')
+  seek.value = '7'; seek.dispatchEvent(new Event('input'))
+  expect(audio.currentTime).toBe(22)
   picker.value = 'intro'; picker.dispatchEvent(new Event('change'))
-  expect(form.querySelector('[data-youtube-play]').textContent).toContain('Ascolta anteprima')
+  expect(form.querySelector('[data-youtube-play]').getAttribute('aria-label')).toBe('Ascolta anteprima')
 })
 
 

@@ -320,7 +320,7 @@ def test_a_link_alone_is_not_a_text_to_publish(logged_client, db_session):
     db_session.commit()
     promo = _promo(logged_client.get(f"/brani/{row.id}").text)
     assert "Nessun testo ancora" in promo
-    assert "data-publish-text" not in promo
+    assert "data-publish-text" in promo
     assert "open.spotify.com" in promo
 
 
@@ -422,8 +422,8 @@ def test_the_promotion_button_opens_the_tab_not_the_guided_path(
     db_session.add(row)
     db_session.commit()
     page = logged_client.get(f"/brani/{row.id}").text
-    action = page.split('class="button button-primary"', 1)[1].split(">", 1)[0]
-    assert 'href="#promozione"' in action, action
+    assert 'data-goto-tab="promozione">Apri Promozione' in page
+    assert 'id="promozione" class="panel dossier-panel"' in page
 
 
 # ── indicazioni per la scrittura ────────────────────────────────────────────

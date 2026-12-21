@@ -717,6 +717,9 @@ def select_master(session: Session, media: TrackMedia, user_id: int) -> None:
     track = session.get(Track, media.track_id)
     if track is None:
         raise ArchiveError("Brano inesistente.")
+    # Upload can activate the first file automatically. Only this explicit
+    # selection confirms it. Bind the marker to the exact version.
+    media.technical = {**media.technical, "confirmed_master_id": media.id}
     track.selected_master_media_id = media.id
     session.add(
         AuditEvent(

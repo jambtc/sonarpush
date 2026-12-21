@@ -331,3 +331,14 @@ def test_every_message_is_in_the_italian_catalog(media, jobs):
     for step in audio_chain.state(media, jobs, PROFILE)["steps"]:
         assert step["message"] in catalog, step["message"]
         catalog[step["message"]].format(**step["params"])
+
+
+def test_explicit_master_choice_closes_chain_even_above_peak_target():
+    row = _master(
+        1, 1, selected=True,
+        loudness=_loudness(-15, 0.2, "piu_basso", "oltre_soglia"),
+    )
+    row["technical"] = {"confirmed_master_id": 1}
+    assert audio_chain.state([row], [], PROFILE)["current"] is None
+    row["technical"]["confirmed_master_id"] = 2
+    assert audio_chain.state([row], [], PROFILE)["current"] == "master"

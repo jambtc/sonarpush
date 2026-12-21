@@ -194,7 +194,7 @@ def test_a_produced_version_declares_what_made_it_and_from_where(
 # ── tre sezioni ─────────────────────────────────────────────────────────────
 
 
-def test_the_audio_tab_is_split_into_sections(
+def test_audio_upload_and_master_share_one_workspace(
     logged_client, db_session, user, track, archive_env, wav_bytes
 ):
     archive.store(db_session, track.id, user.id, "master", io.BytesIO(wav_bytes), "m.wav")
@@ -210,26 +210,10 @@ def test_the_audio_tab_is_split_into_sections(
         assert section in page, section
     assert "File in lavorazione" in page
     assert "Masterizzazione" in page
-    # L'indice sceglie quale sezione mostrare, non porta a una posizione.
-    for control in (
-        'data-section="audio-file"',
-        'data-section="audio-master"',
-        'data-section="audio-stem"',
-        'data-section="audio-mp3"',
-        'data-section="audio-style"',
-    ):
-        assert control in page, control
-    # Solo la prima di ogni indice e' aperta: le altre non sono in pagina
-    # finche' non le si sceglie.
-    opened = (
-        '<section class="panel-section" data-section-of="audio" id="audio-file"'
-        ' role="tabpanel">'
-    )
-    assert opened in page
-    assert (
-        '<section class="panel-section" data-section-of="audio" id="audio-master"'
-        ' role="tabpanel" hidden>' in page
-    )
+    assert 'data-section-index="audio"' not in page
+    assert page.index('id="media-form"') < page.index('class="studio-technical"')
+    assert page.index('class="studio-technical"') < page.index('id="audio-master"')
+    assert '<section id="audio-master" aria-label="Masterizzazione">' in page
     # I materiali hanno un indice proprio (SIP-0081): la prima e' lo stem.
     assert (
         '<section class="panel-section" data-section-of="materiali" id="audio-stem"'
@@ -255,7 +239,9 @@ def test_the_mp3_copy_has_its_own_section(
     mp3_section = page.split('id="audio-mp3"', 1)[1].split('id="copertina"', 1)[0]
     assert "data-mp3-export" in mp3_section
     assert "data-mp3-generate" in mp3_section
-    assert "Genera MP3" in mp3_section
+    assert 'aria-label="Genera MP3"' in mp3_section
+    assert "I campi vuoti restano fuori" not in mp3_section
+    assert "<svg" in mp3_section.split('class="mp3-actions"', 1)[1].split("</div>", 1)[0]
     file_section = page.split('id="audio-file"', 1)[1].split('id="audio-master"', 1)[0]
     assert "data-mp3-export" not in file_section
 
@@ -348,7 +334,7 @@ def test_materials_have_their_own_tab_after_video(
         < page.index('data-mobile-tab="video"')
         < page.index('data-mobile-tab="materiali"')
     )
-    audio_index = page.split('data-section-index="audio"', 1)[1].split("</div>", 1)[0]
+    audio_index = page.split('id="file"', 1)[1].split('id="materiali"', 1)[0]
     for gone in (
         "audio-stem",
         "audio-midi",
@@ -358,7 +344,7 @@ def test_materials_have_their_own_tab_after_video(
     ):
         assert f'data-section="{gone}"' not in audio_index, gone
     # L'eliminazione resta in Audio: elimina anche originali e master.
-    assert 'data-section="audio-delete"' in audio_index
+    assert 'id="audio-delete"' in audio_index
     materials = page.split('<section id="materiali"', 1)[1].split(
         '<section id="copertina"', 1
     )[0]
@@ -374,5 +360,6 @@ def test_materials_have_their_own_tab_after_video(
         assert f'id="{kept}"' in materials, kept
         assert f'data-section="{kept}"' in materials, kept
     assert "Materiali" in materials
-    # La barra della catena porta al tab invece di descriverlo soltanto.
-    assert 'href="#materiali"' in page.split('class="audio-chain"', 1)[1]
+    assert "Mostra analisi tecnica" not in page
+    assert "Altre versioni" not in page
+    assert "Normalizzazione e altre elaborazioni" not in page

@@ -108,17 +108,106 @@ def test_homepage_shows_archived_cover_not_only_legacy_artwork_path(
     assert "cover-empty" not in row
 
 
-def test_homepage_exposes_persistent_dense_layout_and_accessible_navigation(
+def _row(page: str, track_id: int) -> str:
+    start = page.rindex("<li", 0, page.index(f'data-track-row="{track_id}"'))
+    return page[start : page.index("</li>", start)]
+
+
+def test_homepage_lists_tracks_as_rows_with_accessible_navigation(
     logged_client, db_session
 ):
+    """SIP-0084: one row layout, no grid/list switch."""
     make_track(db_session, "Vista densa")
 
     page = logged_client.get("/").text
 
-    assert 'data-catalog-layout="grid"' in page
-    assert 'data-catalog-layout="list"' in page
+    assert "data-track-rows" in page
+    assert "data-catalog-layout" not in page
+    assert "track-card" not in page
+    assert "data-list-search" in page
+    assert "data-list-player" in page
     assert 'aria-current="page"' in page
     assert 'id="confirm-dialog"' in page
+
+
+def test_open_row_links_the_track_and_its_next_action(logged_client, db_session):
+    track = make_track(db_session, "Riga aperta")
+    link_release(db_session, track)
+
+    row = _row(logged_client.get("/").text, track.id)
+
+    assert f'href="/brani/{track.id}" data-row-link' in row
+    assert f'class="row-next" href="/brani/{track.id}#release"' in row
+    assert f'href="/brani/{track.id}#concludi">Concludi</a>' in row
+    assert f'data-playlist-menu="{track.id}"' in row
+    assert "data-reopen" not in row and "data-delete-track" not in row
+
+
+def test_closed_row_offers_reopen_and_delete(logged_client, db_session):
+    track = make_track(db_session, "Riga conclusa")
+    track.closed_at = g.now()
+    db_session.commit()
+
+    row = _row(logged_client.get("/?vista=conclusi").text, track.id)
+
+    assert "is-closed" in row
+    assert f'data-reopen="{track.id}"' in row
+    assert f'data-delete-track="{track.id}"' in row
+    assert 'class="row-next is-done"' in row
+    assert "#concludi" not in row
+
+
+def test_row_listen_needs_an_available_master(
+    logged_client, db_session, user, archive_env, wav_bytes
+):
+    silent = make_track(db_session, "Senza master")
+    loud = make_track(db_session, "Con master")
+    master = archive.store(
+        db_session, loud.id, user.id, "master", io.BytesIO(wav_bytes), "m.wav"
+    )
+    db_session.commit()
+
+    page = logged_client.get("/").text
+
+    without = _row(page, silent.id)
+    assert "data-row-play" not in without
+    assert 'class="row-play" disabled' in without
+    assert "ancora nessun master da ascoltare" in without
+
+    playable = _row(page, loud.id)
+    assert f'data-play-url="/api/catalog/media/{master.id}/preview"' in playable
+    assert 'aria-label="Ascolta: Con master"' in playable
+    assert 'data-label-pause="Pausa: Con master"' in playable
+    assert '<span class="row-duration">0:04</span>' in playable
+
+
+def test_row_escapes_titles_in_text_and_attributes(
+    logged_client, db_session, user, archive_env, wav_bytes
+):
+    hostile = '<img src=x onerror="alert(1)">'
+    track = make_track(db_session, hostile, artist='"><script>x</script>')
+    archive.store(db_session, track.id, user.id, "master", io.BytesIO(wav_bytes), "m.wav")
+    db_session.commit()
+
+    row = _row(logged_client.get("/").text, track.id)
+
+    assert hostile not in row
+    assert "<script>x</script>" not in row
+    assert "&lt;img src=x onerror=" in row
+    assert "onerror=&#34;alert(1)&#34;" in row or "onerror=&quot;alert(1)&quot;" in row
+
+
+def test_summary_line_keeps_the_filter_links(logged_client, db_session):
+    make_track(db_session, "Riepilogo")
+
+    page = logged_client.get("/").text
+
+    assert 'href="/?vista=aperti">1 aperto</a>' in page
+    assert 'href="/?vista=aperti&amp;stato=ready">0 pronti per la consegna</a>' in page
+    assert "<h1>Brani</h1>" in page
+    assert "Studio musicale" not in page and "I tuoi brani" not in page
+    assert page.index('id="homepage"') < page.index('id="new-track"')
+    assert "Lavorazioni in corso" not in page
 
 
 def test_default_view_open_excludes_closed_shows_published(logged_client, db_session):
@@ -196,11 +285,11 @@ def test_homepage_summary_counts_open_ready_and_active_jobs(logged_client, db_se
     db_session.commit()
 
     page = logged_client.get("/")
-    assert "Da completare</small><strong>1</strong>" in page.text
-    assert "Pronti per consegna</small><strong>1</strong>" in page.text
+    assert ">1 aperto</a>" in page.text
+    assert ">1 pronto per la consegna</a>" in page.text
     # Un solo job attivo: il conteggio sommava anche i PublishJob, rimossi con
     # la chiusura di SIP-0009.
-    assert "Job in corso</small><strong>1</strong>" in page.text
+    assert "<span>Lavorazioni in corso: 1</span>" in page.text
 
 
 def test_ready_package_is_not_described_as_still_to_prepare(logged_client, db_session):
@@ -208,7 +297,7 @@ def test_ready_package_is_not_described_as_still_to_prepare(logged_client, db_se
     link_release(db_session, track, state="ready")
 
     page = logged_client.get("/").text
-    row = page.split(f'data-track-row="{track.id}"', 1)[1].split("</article>", 1)[0]
+    row = _row(page, track.id)
     assert "Pacchetto pronto per la consegna" in row
     assert "Preparare il pacchetto" not in row
 
@@ -219,7 +308,7 @@ def test_multiple_releases_show_latest_real_state(logged_client, db_session):
     link_release(db_session, track, state="ready")
 
     page = logged_client.get("/").text
-    row = page.split(f'data-track-row="{track.id}"', 1)[1].split("</article>", 1)[0]
+    row = _row(page, track.id)
     assert "Pacchetto pronto per la consegna" in row
     assert "Vedi dettaglio release" not in row
 
@@ -260,7 +349,7 @@ def test_published_release_with_codes_points_to_promotion_until_material_exists(
     db_session.commit()
 
     page = logged_client.get("/").text
-    row = page.split(f'data-track-row="{track.id}"', 1)[1].split("</article>", 1)[0]
+    row = _row(page, track.id)
     assert "Preparare promozione" in row
     assert f'href="/brani/{track.id}#promozione"' in row
 
@@ -277,7 +366,7 @@ def test_published_release_with_codes_points_to_promotion_until_material_exists(
     db_session.commit()
 
     page = logged_client.get("/").text
-    row = page.split(f'data-track-row="{track.id}"', 1)[1].split("</article>", 1)[0]
+    row = _row(page, track.id)
     assert "Lavorazione pronta da concludere" in row
     assert f'href="/brani/{track.id}#concludi"' in row
 
@@ -335,7 +424,7 @@ def test_promotional_video_alone_marks_promotion_ready(
     db_session.commit()
 
     page = logged_client.get("/").text
-    row = page.split(f'data-track-row="{track.id}"', 1)[1].split("</article>", 1)[0]
+    row = _row(page, track.id)
     assert "Lavorazione pronta da concludere" in row
     assert f'href="/brani/{track.id}#concludi"' in row
 
@@ -457,7 +546,7 @@ def test_delete_requires_conclusion_and_removes_track_files_and_release(
     assert concluded.status_code == 200
     db_session.refresh(track)
     page = logged_client.get("/?vista=conclusi").text
-    row = page.split(f'data-track-row="{track.id}"', 1)[1].split("</article>", 1)[0]
+    row = _row(page, track.id)
     assert "Riapri" in row and "Elimina" in row
     assert "Prossima azione" not in row
     assert "Lavorazione conclusa" not in row

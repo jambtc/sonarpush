@@ -20,37 +20,40 @@
 <body class="app-body {% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main-content">Vai al contenuto</a>
   <div class="app-shell">
-    <aside class="app-sidebar">
-      <button type="button" class="sidebar-toggle" data-sidebar-toggle aria-expanded="true" aria-label="Riduci la barra laterale" title="Riduci la barra laterale"><svg aria-hidden="true"><use href="/static/icons.svg#chevron-left"></use></svg></button>
-      <a class="brand" href="/" aria-label="sonarpush, brani">
-        <span class="brand-mark"><svg><use href="/static/icons.svg#music"></use></svg></span>
-        <span><strong>sonar</strong><b>push</b></span>
-      </a>
-      <nav class="app-nav" aria-label="Navigazione principale">
-        <a href="/" class="{{ 'active' if request.url.path == '/' }}"{% if request.url.path == '/' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#grid"></use></svg><span>Brani</span></a>
-        <a href="/raccolte" class="{{ 'active' if request.url.path == '/raccolte' }}"{% if request.url.path == '/raccolte' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#list"></use></svg><span>Raccolte</span></a>
-        <a href="/artisti" class="{{ 'active' if request.url.path == '/artisti' }}"{% if request.url.path == '/artisti' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#user"></use></svg><span>Artisti</span></a>
-        <a href="/anagrafiche/etichette" class="{{ 'active' if request.url.path.startswith('/anagrafiche/etichette') }}"{% if request.url.path.startswith('/anagrafiche/etichette') %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#music"></use></svg><span>Etichette</span></a>
-        <a href="/anagrafiche/distributori" class="{{ 'active' if request.url.path.startswith('/anagrafiche/distributori') }}"{% if request.url.path.startswith('/anagrafiche/distributori') %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#spark"></use></svg><span>Distributori</span></a>
-        <a href="/anagrafiche/enti" class="{{ 'active' if request.url.path.startswith('/anagrafiche/enti') }}"{% if request.url.path.startswith('/anagrafiche/enti') %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#archive"></use></svg><span>Enti di deposito</span></a>
-                <a href="/archivio" class="{{ 'active' if request.url.path == '/archivio' }}"{% if request.url.path == '/archivio' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#archive"></use></svg><span>Archivio</span></a>
-      </nav>
-      {# Sopra il piede, non dentro: quello e' una riga, e la voce finiva
-         accanto al profilo invece che sopra (SIP-0062). #}
-      <button type="button" id="pwa-install" class="sidebar-install" hidden>
-        <svg><use href="/static/icons.svg#plus"></use></svg><span>Installa app</span>
-      </button>
-      <p id="pwa-install-help" class="sub sidebar-install-help" hidden>Su iPhone: Condividi, poi <strong>Aggiungi a schermata Home</strong>.</p>
-      <div class="sidebar-foot">
-        <div class="account"><span class="account-avatar">{{ user.email[:1]|upper }}</span><span class="account-copy"><strong>Profilo</strong><small>{{ user.email }}</small></span></div>
-        <form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="sidebar-logout" aria-label="Esci"><svg><use href="/static/icons.svg#logout"></use></svg></button></form>
+    {# The sidebar is gone: navigation lives in the track list (SIP-0085). #}
+    <header class="app-bar">
+      <div class="app-bar-start">
+        <a class="brand" href="/" aria-label="{{ translate('sonarpush, tracks') }}">
+          <svg class="sound-mark" viewBox="0 0 26 24" aria-hidden="true"><path d="M2 10v4m5-9v14m6-17v20m6-16v12m5-8v4"/></svg>
+          <span><strong>sonar</strong><b>push</b></span>
+        </a>
+        {% if request.url.path != '/' %}<span class="app-bar-sep" aria-hidden="true"></span><a class="app-back" href="/"><svg aria-hidden="true"><use href="/static/icons.svg#chevron-left"></use></svg>{{ translate('Tracks') }}</a>{% endif %}
       </div>
-    </aside>
+      <button type="button" id="pwa-install" class="app-install" hidden><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg><span>{{ translate('Install app') }}</span></button>
+      {% block bar_tools %}
+      <div class="app-bar-end">
+        <span class="account" title="{{ user.email }}"><span class="account-avatar" aria-hidden="true">{{ user.email[:1]|upper }}</span><span class="account-copy">{{ user.email }}</span></span>
+        <form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="app-logout"><svg aria-hidden="true"><use href="/static/icons.svg#logout"></use></svg><span>{{ translate('Sign out') }}</span></button></form>
+      </div>
+      {% endblock %}
+    </header>
+    <dialog id="pwa-install-help" class="dialog" aria-labelledby="install-title">
+      <form method="dialog" class="dialog-card">
+        <h2 id="install-title">{{ translate('Install Sonarpush on iPhone or iPad') }}</h2>
+        <ol>
+          <li>{{ translate('Open this page in Safari. Tap Share, or tap More (…) and then Share.') }}</li>
+          <li>{{ translate('Scroll down and tap') }} <strong>{{ translate('Add to Home Screen') }}</strong>.
+            <p>{{ translate('Missing this option? Tap Edit Actions at the bottom of the list and add it.') }}</p></li>
+          <li>{{ translate('If available, enable Open as Web App. Then tap Add.') }}</li>
+        </ol>
+        <div class="dialog-actions"><button type="submit" class="button button-primary">{{ translate('Close') }}</button></div>
+      </form>
+    </dialog>
     <section class="app-stage">
-      <header class="app-topbar">
+      {% block page_header %}<header class="app-topbar">
         <div><p class="eyebrow">{% block eyebrow %}Studio musicale{% endblock %}</p><h1>{% block page_title %}sonarpush{% endblock %}</h1><p class="page-subtitle">{% block page_subtitle %}{% endblock %}</p></div>
         <div class="topbar-actions"><div data-vue-island="command-palette"></div>{% block page_actions %}{% endblock %}</div>
-      </header>
+      </header>{% endblock %}
       <main id="main-content" class="app-content" tabindex="-1">{% block content %}{% endblock %}</main>
     </section>
   </div>

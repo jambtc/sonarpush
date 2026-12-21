@@ -13,7 +13,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import AuditEvent, GenerationDelivery, GenerationJob, Track, TrackMedia
+from app.models import (
+    AuditEvent,
+    Campaign,
+    GenerationDelivery,
+    GenerationJob,
+    Track,
+    TrackMedia,
+)
 from app.services import generation as g
 from app.services import process
 from app.services import track_archive as archive
@@ -240,6 +247,12 @@ def _instrumentation(
                 continue
             audio, _ = sf.read(path, dtype="float32", always_2d=True)
             levels[role] = float(np.sqrt(np.mean(np.square(audio))))
+    return _classify(levels, clip_seconds, instrumental)
+
+
+def _classify(levels: dict[str, float], clip_seconds: float, instrumental: bool) -> dict:
+    from app.services import stems
+
     if not levels or max(levels.values()) <= 1e-8:
         return {
             "available": False,
@@ -300,6 +313,90 @@ def _instrumentation(
     }
 
 
+def stem_profile(outputs: dict[str, Path], duration: float) -> dict | None:
+    """Full-track RMS, bounded memory. Missing measurements never block separation."""
+    import soundfile as sf
+
+    from app.services import stems
+
+    levels = {}
+    try:
+        for role in stems.STEM_NAMES:
+            energy, count = 0.0, 0
+            for block in sf.blocks(outputs[role], blocksize=65536, dtype="float32"):
+                energy += float(np.sum(np.square(block, dtype=np.float64)))
+                count += block.size
+            if not count or not np.isfinite(energy):
+                return None
+            levels[role] = (energy / count) ** 0.5
+    except (OSError, sf.LibsndfileError):
+        return None
+    if max(levels.values()) <= 1e-8:
+        return None
+    return _classify(levels, duration, instrumental=False)
+
+
+def _from_stems(session: Session, media: TrackMedia, instrumental: bool) -> dict | None:
+    """Prefer accurate runs. Never combine stems from different separations."""
+    from app.services import stems
+
+    if not get_settings().sp_music_analysis_deep_enabled:
+        return None
+    runs = session.scalars(
+        select(GenerationJob)
+        .join(Campaign)
+        .where(
+            Campaign.track_id == media.track_id,
+            GenerationJob.source_media_id == media.id,
+            GenerationJob.kind == "stems",
+            GenerationJob.state == "succeeded",
+        )
+        .order_by(GenerationJob.id.desc())
+    ).all()
+    for run in sorted(runs, key=lambda r: r.payload.get("quality") != "accurate"):
+        data = run.payload
+        ids = data.get("output_media_ids") or {}
+        if (
+            data.get("source_sha256") != media.sha256
+            or data.get("amplitude_contract") != "source-scale-v1"
+            or set(ids) != set(stems.STEM_NAMES)
+        ):
+            continue
+        rows = session.scalars(
+            select(TrackMedia).where(
+                TrackMedia.id.in_(ids.values()),
+                TrackMedia.track_id == media.track_id,
+                TrackMedia.source_media_id == media.id,
+                TrackMedia.role == "stem",
+            )
+        )
+        paths = {}
+        for row in rows:
+            role = row.stem_role
+            if role and ids.get(role) == row.id:
+                try:
+                    paths[role] = archive.media_path(row)
+                except archive.ArchiveError:
+                    break
+        if len(paths) != len(stems.STEM_NAMES):
+            continue
+        profile = data.get("instrumentation") or stem_profile(
+            paths, float(media.technical["duration"])
+        )
+        if not profile:
+            continue
+        result = {**profile, "stem_run_id": run.id}
+        # A catalog edit after separation must still override vocal leakage.
+        if instrumental:
+            result["instrumental"] = True
+            result["instrumental_source"] = "catalog"
+            result["detected"] = [
+                item for item in profile["detected"] if item["role"] != "vocals"
+            ]
+        return result
+    return None
+
+
 def _lyrics_for(analysis: dict) -> str:
     instrumentation = analysis.get("instrumentation", {})
     instruments = instrumentation.get("detected", [])
@@ -330,6 +427,7 @@ def analyze(
     max_duration: int | None = None,
     *,
     instrumental: bool = False,
+    stem_profile: dict | None = None,
 ) -> dict:
     """Extract measured descriptors and broad sources on local CPU only."""
     import librosa
@@ -425,7 +523,7 @@ def analyze(
             "stereo_correlation": _finite(correlation),
         },
         "structure": {"sections": _sections(chroma, duration, sample_rate, hop)},
-        "instrumentation": _instrumentation(
+        "instrumentation": stem_profile or _instrumentation(
             stereo, sample_rate, duration, instrumental=instrumental
         ),
         "unsupported": ["specific_genre", "specific_horn", "vocal_style", "chords"],
@@ -615,6 +713,7 @@ def execute(factory, job_id: int, token: str, guard) -> None:
         track_id = media.track_id
         track = session.get(Track, track_id)
         instrumental = bool(track and (track.catalog or {}).get("instrumental"))
+        stem_profile = _from_stems(session, media, instrumental)
         job.phase = "Estrazione ritmo, armonia e timbro"
         job.payload = {**job.payload, "progress_percent": 10}
         session.commit()
@@ -626,6 +725,9 @@ def execute(factory, job_id: int, token: str, guard) -> None:
         str(get_settings().sp_music_analysis_max_duration_sec),
         "1" if instrumental else "0",
     ]
+
+    if stem_profile:
+        command.append(json.dumps(stem_profile, allow_nan=False))
 
     expected_seconds = max(get_settings().sp_music_analysis_sample_seconds * 4.0, 60.0)
     last_progress = 10
@@ -639,7 +741,8 @@ def execute(factory, job_id: int, token: str, guard) -> None:
             current = progress_session.get(GenerationJob, job_id)
             if current and current.token == token and current.state == "running":
                 current.payload = {**current.payload, "progress_percent": progress}
-                current.phase = f"Riconoscimento strumenti · {progress}% (stima)"
+                phase = "Analisi musicale" if stem_profile else "Riconoscimento strumenti"
+                current.phase = f"{phase} · {progress}% (stima)"
                 progress_session.commit()
                 last_progress = progress
 
@@ -741,11 +844,14 @@ def adopt_suggestion(session: Session, track: Track, user_id: int) -> None:
 
 
 def _main() -> int:
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         return 2
     try:
         payload = analyze(
-            Path(sys.argv[1]), int(sys.argv[2]), instrumental=sys.argv[3] == "1"
+            Path(sys.argv[1]),
+            int(sys.argv[2]),
+            instrumental=sys.argv[3] == "1",
+            stem_profile=json.loads(sys.argv[4]) if len(sys.argv) == 5 else None,
         )
     except Exception as exc:
         # Una riga marcata, non una traccia: il chiamante la ritrova in mezzo ai
