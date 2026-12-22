@@ -190,6 +190,7 @@
   "Play playlist {title}": "Ascolta la playlist {title}",
   "Repeat off": "Ripetizione disattivata",
   "Downloads": "Scaricati",
+  "You are offline: only the tracks saved on this phone are available.": "Sei senza rete: sono disponibili solo i brani salvati sul telefono.",
   "Remove {title} from this phone": "Togli {title} dal telefono",
   "1 track saved on this phone": "1 brano salvato sul telefono",
   "{count} tracks saved on this phone": "{count} brani salvati sul telefono",

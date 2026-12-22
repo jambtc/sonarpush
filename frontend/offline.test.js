@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initLogoutCleanup, initOffline, OFFLINE_CACHE, offlineSource, recordKey, savedTracks } from './offline.js'
+import { initLogoutCleanup, initOffline, initSavedSource, OFFLINE_CACHE, offlineSource, recordKey, savedTracks } from './offline.js'
 
 function page(url = '/api/catalog/media/7/listen', artwork = '/api/tracks/3/artwork?thumbnail=1&v=1') {
   document.body.innerHTML = `
@@ -148,6 +148,46 @@ describe('save for offline listening', () => {
     button.click()
     await vi.waitFor(() => expect(button.dataset.offlineState).toBe('idle'))
     expect(offlineSource(3, controlled)).toBeNull()
+  })
+
+  it('does not redraw icon and label at every progress step', async () => {
+    const button = page()
+    const use = button.querySelector('use')
+    let release
+    const fetcher = vi.fn((url) => (url.includes('artwork')
+      ? Promise.resolve(new Response('img'))
+      : new Promise((resolve) => { release = resolve })))
+    api = initOffline(document, { caches: fakeCaches() }, fetcher)
+    await api.ready
+    button.click()
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    const draws = vi.spyOn(use, 'setAttribute')
+    const chunks = [new Uint8Array(100), new Uint8Array(100), new Uint8Array(100), new Uint8Array(100)]
+    release(new Response(new ReadableStream({ pull(controller) { const next = chunks.shift(); if (next) controller.enqueue(next); else controller.close() } }), {
+      headers: { 'Content-Type': 'audio/flac', 'Content-Length': '400' },
+    }))
+    await vi.waitFor(() => expect(button.dataset.offlineState).toBe('saved'))
+    // One redraw only: from the arrow to the check, none while saving.
+    expect(draws).toHaveBeenCalledTimes(1)
+    expect(draws).toHaveBeenCalledWith('href', '/static/icons.svg#check')
+  })
+
+  it('lets the track page player use the copy saved for its master', async () => {
+    document.body.innerHTML = `<audio data-saved-source data-track-id="3" data-offline-url="/api/catalog/media/7/lossless" src="/api/catalog/media/7/listen"></audio>
+      <audio data-saved-source data-track-id="4" data-offline-url="/api/catalog/media/9/lossless" src="/api/catalog/media/9/listen"></audio>`
+    const caches = fakeCaches()
+    const cache = await caches.open(OFFLINE_CACHE)
+    await cache.put(recordKey(3), new Response(JSON.stringify({ track_id: 3, audio: '/api/catalog/media/7/lossless' })))
+    // An older master saved for track 4 does not replace the current one.
+    await cache.put(recordKey(4), new Response(JSON.stringify({ track_id: 4, audio: '/api/catalog/media/8/lossless' })))
+    const win = { caches, navigator: { serviceWorker: { controller: {} } } }
+    expect(await initSavedSource(document, win)).toBe(1)
+    const [first, second] = document.querySelectorAll('audio')
+    expect(first.getAttribute('src')).toBe('/__offline__/audio/3')
+    expect(second.getAttribute('src')).toBe('/api/catalog/media/9/listen')
+    first.dispatchEvent(new Event('error'))
+    expect(first.getAttribute('src')).toBe('/api/catalog/media/7/listen')
+    expect(await initSavedSource(document, { caches, navigator: {} })).toBe(0)
   })
 
   it('signs out only after taking the saved tracks off the phone', async () => {

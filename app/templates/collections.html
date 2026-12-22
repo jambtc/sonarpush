@@ -13,6 +13,7 @@
     <svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg>
   </button>
   {% else %}<span class="no-track-audio">Nessun audio</span>{% endif %}
+  <span class="row-cover queue-cover" aria-hidden="true">{% if item.artwork_url %}<img src="{{ item.artwork_url }}" width="96" height="96" alt="" loading="lazy">{% else %}<span class="cover-empty"><svg><use href="/static/icons.svg#music"></use></svg></span>{% endif %}</span>
   <a class="queue-title" href="/brani/{{ item.id }}"><strong>{{ item.title }}</strong><small>{{ item.artist or 'Artista da indicare' }}</small></a>
   {% include "_offline_save.html" %}
 </li>

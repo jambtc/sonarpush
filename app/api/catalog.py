@@ -891,6 +891,9 @@ def dossier(
             "csrf_token": request.session.get("csrf", ""),
             "track": track,
             "track_row": tl.row_info(session, track),
+            # The hero player streams the light copy, or the copy saved on the
+            # phone; the master itself plays only in the Audio section.
+            "listen": track_collections.track_payload(session, track),
             "status_labels": tl.STATUS_LABELS,
             "conclusion": conclusion,
             "info": info,
@@ -1228,7 +1231,7 @@ ROLE_PATHS = {"etichette": "label", "distributori": "distributor", "enti": "coll
 ROLE_TITLES = {
     "label": ("Etichette", "Chi pubblica il brano."),
     "distributor": ("Distributori", "Chi lo porta sugli store."),
-    "collecting": ("Enti di collecting", "Chi riconosce e incassa i diritti."),
+    "collecting": ("Enti di deposito", "Chi riconosce e incassa i diritti."),
 }
 
 

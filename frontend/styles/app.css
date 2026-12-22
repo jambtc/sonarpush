@@ -133,13 +133,16 @@ select option { color: var(--text); background: var(--surface-1); }
 .button:hover { text-decoration: none; }
 
 /* Avviso di versione nuova e invito all'installazione (SIP-0062). */
-.pwa-update { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 90;
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center;
-  max-width: min(94vw, 40rem); padding: 12px 16px; color: var(--text);
+/* A card in the middle of the page, wide enough to read at a glance. */
+.pwa-update { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 90;
+  display: grid; gap: 18px; width: min(92vw, 30rem); padding: 24px; color: var(--text);
+  font-size: 1.05rem; line-height: 1.45; text-align: center;
   background: var(--surface-raised, #171b26); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md); box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+  border-radius: var(--radius-md);
+  box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 100vmax rgba(5,7,12,.55); }
 .pwa-update[hidden] { display: none; }
-.pwa-update .button { min-height: 38px; padding: .35rem .9rem; }
+.pwa-update .inline { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pwa-update .button { min-height: 46px; padding: .5rem 1rem; justify-content: center; }
 .app-install { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; color: var(--muted); background: transparent; border: 1px solid var(--border-soft); border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer; }
 .app-install:hover { color: var(--text); border-color: var(--border-strong); }
 .app-install[hidden] { display: none; }
@@ -269,6 +272,9 @@ dialog.sheet::backdrop { background: rgba(5, 7, 12, .62); }
 .catalog-head h1 { font: bold clamp(24px,3vw,32px)/1.15 system-ui; margin: 0; letter-spacing: -.03em; }
 #new-track { min-height: 40px; padding: 0 16px; background: #5546d3; border-radius: 10px; }
 #new-track svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+/* Icons in head buttons need a size, or an svg takes 300x150 (SIP-0096). */
+.catalog-head .button { flex: none; }
+.catalog-head .button svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .catalog-summary { margin: 6px 0 0; color: #b4bdce; }
 /* Registries and playlists share the track list shell (SIP-0090). */
 .registry-page { align-content: start; }
@@ -329,6 +335,8 @@ dialog.sheet::backdrop { background: rgba(5, 7, 12, .62); }
 .saved-shell { max-width: 960px; margin: 0 auto; padding: 20px 20px 140px; }
 .saved-shell:focus { outline: none; }
 .saved-rows { margin-top: 16px; }
+.saved-offline { margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-2); }
+.saved-offline[hidden] { display: none; }
 .saved-rows .track-row { grid-template-columns: 40px 48px minmax(0, 1fr) auto 40px; }
 @media (max-width: 760px) { .saved-rows .track-row { grid-template-columns: 44px 44px minmax(0, 1fr) 44px; } .saved-rows .row-duration { display: none; } .saved-shell { padding: 14px 12px 180px; } }
 .saved-page .collection-player { bottom: calc(18px + env(safe-area-inset-bottom)); }
@@ -951,7 +959,8 @@ a.row-next:hover { color: var(--brand); }
 .collection-cover-empty svg { width: 28px; height: 28px; }
 .collection-card h3 { margin: 2px 0 7px; font-size: 1.15rem; }
 .collection-queue { margin: 0; padding: 0; list-style: none; }
-.collection-queue li { display: grid; border-bottom: 0; grid-template-columns: 44px minmax(0,1fr) auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid #2b3345; }
+.collection-queue li { display: grid; border-bottom: 0; grid-template-columns: 44px 48px minmax(0,1fr) auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid #2b3345; }
+.collection-edit-queue li { grid-template-columns: 28px minmax(0,1fr) auto; }
 .collection-queue li.empty { display: block; }
 .collection-queue strong { overflow-wrap: anywhere; }
 .collection-queue .row-play { width: 44px; height: 44px; color: #dad7ff; background: #272847; border-color: #514d8b; }
@@ -960,7 +969,9 @@ a.row-next:hover { color: var(--brand); }
   .collection-row-head { padding: 12px; gap: 8px; }
   .collection-toggle { gap: 8px; font-size: 16px; }
   .collection-row-body { padding: 0 12px 8px; }
-  .collection-queue li { grid-template-columns: 44px minmax(0,1fr) 44px; gap: 8px 12px; }
+  .collection-queue li { grid-template-columns: 44px 44px minmax(0,1fr) 44px; gap: 8px 12px; }
+  .queue-cover { width: 44px; height: 44px; }
+  .collection-edit-queue li { grid-template-columns: 28px minmax(0,1fr); }
   .queue-edit { grid-column: 2; justify-self: end; }
   .collections-workspace:has(.collection-player:not([hidden])) { padding-bottom: 200px; }
 }

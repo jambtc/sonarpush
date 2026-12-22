@@ -23,6 +23,7 @@
       <div><h1>{{ translate('Downloads') }}</h1>
       <p class="catalog-summary" data-saved-summary>{{ translate('Tracks saved on this phone play without network.') }}</p></div>
     </div>
+    <p class="notice saved-offline" data-saved-offline role="status" hidden>{{ translate('You are offline: only the tracks saved on this phone are available.') }}</p>
     <p class="notice" data-saved-unsupported hidden>{{ translate('This browser cannot keep tracks on the phone.') }}</p>
     <section class="empty-stage" data-saved-empty hidden><h2>{{ translate('No tracks saved yet') }}</h2><p>{{ translate('Use the arrow next to a track to save it on this phone.') }}</p></section>
     <ol class="track-rows saved-rows" data-track-rows aria-label="{{ translate('Downloads') }}"></ol>

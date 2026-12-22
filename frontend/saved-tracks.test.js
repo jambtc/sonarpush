@@ -86,6 +86,17 @@ describe('tracks saved on this phone (SIP-0095)', () => {
     expect(root.querySelector('[data-saved-summary]').textContent).toBe('Intro')
   })
 
+  it('says it is offline, since every page leads here without network', async () => {
+    const root = page()
+    root.insertAdjacentHTML('afterbegin', '<p data-saved-offline hidden>Offline</p>')
+    result = await initSavedTracks(root, { caches: fakeCaches(), navigator: { onLine: false } })
+    expect(root.querySelector('[data-saved-offline]').hidden).toBe(false)
+    const online = page()
+    online.insertAdjacentHTML('afterbegin', '<p data-saved-offline hidden>Offline</p>')
+    await initSavedTracks(online, { caches: fakeCaches(), navigator: { onLine: true } })
+    expect(online.querySelector('[data-saved-offline]').hidden).toBe(true)
+  })
+
   it('says when the browser cannot keep tracks', async () => {
     const root = page()
     expect(await initSavedTracks(root, {})).toBeNull()

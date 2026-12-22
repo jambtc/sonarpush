@@ -5,7 +5,7 @@ import { initUploadSurfaces } from './catalog-layout.js'
 import { initTrackRows } from './track-rows.js'
 import { initMidiStems } from './midi-stems.js'
 import { initMobileNav } from './mobile-nav.js'
-import { initLogoutCleanup, initOffline } from './offline.js'
+import { initLogoutCleanup, initOffline, initSavedSource } from './offline.js'
 import { initSavedTracks } from './saved-tracks.js'
 import './styles/app.css'
 
@@ -29,6 +29,7 @@ initTrackRows(document.querySelector('#homepage, #collections-workspace'))
 initMobileNav()
 initOffline()
 initLogoutCleanup()
+initSavedSource()
 initSavedTracks(document.querySelector('#saved-tracks'))
 initUploadSurfaces()
 initMidiStems()
