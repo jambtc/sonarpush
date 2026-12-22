@@ -42,6 +42,13 @@ export async function initSavedTracks(root, win = window) {
   const fill = (text, values) => Object.entries(values)
     .reduce((out, [key, value]) => out.replace(`{${key}}`, value), text || '')
 
+  // Without network every page leads here: say why (SIP-0096).
+  const offlineNote = root.querySelector('[data-saved-offline]')
+  const showOffline = () => { if (offlineNote) offlineNote.hidden = win.navigator?.onLine !== false }
+  showOffline()
+  win.addEventListener?.('online', showOffline)
+  win.addEventListener?.('offline', showOffline)
+
   if (!win.caches) {
     root.querySelector('[data-saved-unsupported]')?.removeAttribute('hidden')
     return null

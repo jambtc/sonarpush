@@ -272,11 +272,14 @@ def summary(session: Session) -> dict[str, int]:
     open_count = (
         session.scalar(select(func.count(Track.id)).where(Track.closed_at.is_(None))) or 0
     )
+    # Same tracks as the "ready" filter it links to: open ones only. A
+    # concluded track with a ready release is not work waiting for delivery.
     ready_count = (
         session.scalar(
             select(func.count(func.distinct(ReleaseTrack.track_id)))
             .join(Release, Release.id == ReleaseTrack.release_id)
-            .where(Release.state == "ready")
+            .join(Track, Track.id == ReleaseTrack.track_id)
+            .where(Release.state == "ready", Track.closed_at.is_(None))
         )
         or 0
     )

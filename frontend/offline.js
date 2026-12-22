@@ -40,6 +40,27 @@ async function readAll(response, onProgress) {
   return new Blob(chunks, { type: response.headers.get('content-type') || 'audio/flac' })
 }
 
+// The track page player takes the copy saved on the phone when there is one
+// for the current master (SIP-0096), before anyone presses play.
+export async function initSavedSource(doc = document, win = window) {
+  const players = [...doc.querySelectorAll('audio[data-saved-source]')]
+  if (!players.length || !win.caches || !win.navigator?.serviceWorker?.controller) return 0
+  const cache = await win.caches.open(OFFLINE_CACHE)
+  let switched = 0
+  for (const audio of players) {
+    const { trackId, offlineUrl } = audio.dataset
+    const hit = trackId && offlineUrl ? await cache.match(recordKey(trackId)) : null
+    const saved = hit ? await hit.json().catch(() => null) : null
+    if (!saved || saved.audio !== offlineUrl || !audio.paused || audio.currentTime > 0) continue
+    const network = audio.getAttribute('src')
+    audio.src = audioKey(trackId)
+    // If the local copy cannot be read, go back to the server copy.
+    audio.addEventListener('error', () => { if (network) audio.src = network }, { once: true })
+    switched += 1
+  }
+  return switched
+}
+
 // Signing out takes the saved tracks off the phone first (SIP-0095): they
 // are unreleased masters. Signing out still happens if that fails.
 export function initLogoutCleanup(doc = document, win = window) {
@@ -71,11 +92,15 @@ export function initOffline(doc = document, win = window, fetcher = win.fetch?.b
   let askedToPersist = false
 
   function paint(button, state, progress = 0) {
+    button.style.setProperty('--progress', `${progress}%`)
+    // Progress only moves the ring: redrawing icon and label at every chunk
+    // made the arrow flicker while saving.
+    if (button.dataset.offlineState === state && button.hasAttribute('data-offline-painted')) return
+    button.setAttribute('data-offline-painted', '')
     const title = button.dataset.offlineTitle || ''
     button.dataset.offlineState = state
     if (state === 'saved') savedTracks.add(String(button.dataset.trackId))
     else savedTracks.delete(String(button.dataset.trackId))
-    button.style.setProperty('--progress', `${progress}%`)
     button.setAttribute('aria-pressed', String(state === 'saved'))
     button.toggleAttribute('aria-busy', state === 'saving')
     const text = label(state, title)

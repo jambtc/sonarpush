@@ -187,9 +187,10 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Tutto il resto passa dalla rete. Se manca e si stava chiedendo una
-  // pagina, si dice cosa succede invece di mostrare l'errore del browser.
+  // Tutto il resto passa dalla rete. Senza rete qualunque pagina apre i
+  // brani salvati, che sono la sola cosa utilizzabile (SIP-0096): aprire
+  // l'app in modalita' aereo porta subito a cosa si puo' ascoltare.
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => offlinePage()));
+    event.respondWith(fetch(request).catch(async () => (await caches.match(SAVED_PAGE)) || offlinePage()));
   }
 });
