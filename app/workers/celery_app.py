@@ -43,6 +43,12 @@ if settings.sp_scheduler_enabled:
 celery_app.conf.beat_schedule = {
     **celery_app.conf.beat_schedule,
     "generation-outbox": {
-        "task": "app.workers.tasks.dispatch_generation", "schedule": 5.0,
+        "task": "app.workers.tasks.dispatch_generation",
+        "schedule": 5.0,
+    },
+    # Elenco e playlist suonano la copia MP3: deve esserci prima del play.
+    "listening-copies": {
+        "task": "app.workers.tasks.prepare_listening_copies",
+        "schedule": 60.0,
     },
 }

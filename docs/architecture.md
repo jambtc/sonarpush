@@ -1,8 +1,7 @@
 # Architettura
 
-Riferimento tecnico. La motivazione delle scelte sta in
-SIP-0002 e
-SIP-0003.
+Il [percorso del brano](ciclo-brano.md) descrive stati, scadenze e glossario.
+Il catalogo è il punto di ingresso. Distribuzione e pubblicazione sono manuali.
 
 ## Vista d'insieme
 
@@ -13,7 +12,7 @@ SIP-0003.
                             │
                      ┌──────▼───────┐
                      │     api      │  FastAPI + Jinja2
-                     │              │  upload, UI, health. Accoda, non lavora.
+                     │              │  UI, upload, download e accodamento.
                      └──┬────────┬──┘
                         │        │
               ┌─────────▼──┐  ┌──▼──────────┐
@@ -22,19 +21,13 @@ SIP-0003.
                         │        │       │
                      ┌──┴────────┴──┐ ┌──▼─────┐
                      │    worker    │ │  beat  │  task periodici
-                     └───┬──────┬───┘ └────────┘
-                         │      │
-              ┌──────────▼─┐  ┌──────────────────┐
-              │ vault-data │  │ provider esterni │
-              │ (effimero) │  │ LLM, YouTube,    │
-              └────────────┘  │ TikTok, Instagram,│
-                              │ Spotify, SMTP     │
-                              └───────────────────┘
+                     └──────────────┘ └─────────┘
 ```
 
-`api` e `worker` montano anche `track-archive-data`, volume dedicato e
-persistente per master/copertine/Canvas (SIP-0022), separato da `vault-data`
-e mai incluso nella stessa esclusione dai backup.
+API e worker accedono a volumi distinti per archivio, artwork e vault.
+La generazione dei testi può usare un provider LLM. La ricerca facoltativa
+dei collegamenti pubblici per ISRC passa da `services/store_links.py`
+e MusicFetch. Nessuno dei due percorsi pubblica contenuti.
 
 ## Servizi
 
@@ -62,6 +55,7 @@ app/
 ├── cli.py             Comandi amministrativi
 ├── api/               Solo trasporto HTTP e validazione
 │   ├── health.py
+│   ├── catalog.py     Scheda brano, materiali e release
 │   ├── assets.py      Upload e distruzione (SIP-0005)
 │   └── ui.py          Pagine Jinja2 (SIP-0014)
 ├── services/          Logica di dominio, indipendente da HTTP e Celery
@@ -88,39 +82,24 @@ servizio trascina dentro tutto il resto.
 | `vault-data` | Asset effimeri | **mai** |
 | `caddy-data`, `caddy-config` | Stato Caddy | no |
 | `ollama-data` | Modelli scaricati | no |
-| `artwork-data` | Copertine persistenti dell'autore | si |
+| `artwork-data` | Copertine persistenti dell'autore | sì |
+| `track-archive-data` | Archivio privato del catalogo, inclusi originali e master | sì, coordinato con il database |
+| `model-cache` | Cache dei modelli | ricostruibile |
 
-## Flusso attuale di una campagna
+## Confini dei dati
 
-1. Creazione brano e caricamento copertina persistente in `artwork-data`.
-2. Upload master nel vault, digest SHA-256, metadati e scadenza.
-3. Campagna accoda `generate_campaign_content`: hook, caption e hashtag per
-   piattaforma, con fallback deterministico se il provider non e' utilizzabile.
-4. UI consente modifica e approvazione dei testi; rendering accodato per draft.
-5. `audio.best_segment` sceglie la finestra di maggiore energia;
-   `clip.render_vertical_clip` combina audio e copertina animata con waveform.
-6. Risultato registrato come Asset derived, esportabile con autenticazione e
-   audit. Pubblicazione manuale; il rendering non pubblica sui social.
-7. Sweep elimina asset scaduti e orfani; eliminazione manuale disponibile.
-   Copertine escluse dal vault. I derivati hanno il proprio TTL.
-
-`maybe_purge_asset` contiene il controllo sui PublishJob pendenti, ma i
-connettori e il percorso completo di pubblicazione non sono implementati.
-La chiusura di un render non dimostra che il master sia stato subito purgato.
+- **Catalogo** — `TrackMedia` associa file e versioni al brano. Il download autenticato passa dalle API del catalogo. Sono disponibili anche i file originali.
+- **Vault** — per `Asset` la rotta di export è riservata ai derivati. Conservare il digest dopo la pulizia permette di identificare il contenuto rimosso.
+- **Promozione** — testi e dati di generazione restano separati dagli MP4. Un file scaduto può richiedere nuove sorgenti. La disponibilità del file e lo stato di preparazione sono distinti.
 
 ## Orchestrazione generazione implementata (SIP-0017)
 
 API salva GenerationJob e GenerationDelivery nella stessa transazione.
 Dispatcher outbox consegna al worker; claim SQL impedisce doppia esecuzione.
-Rendering usa workspace privato nel vault, lease/heartbeat e riserva Asset
-PROCESSING prima del rename finale. Un lock PostgreSQL condiviso con sweep
-coordina finalizzazione e purga; recovery marca i tentativi interrotti e
-rimuove residui. Il retry conserva i tentativi precedenti.
-
-DraftRevision conserva copy immutabile; hash ricetta registra impostazioni,
-source e artwork usati. FinalApproval lega revisione, asset e utente.
-La UI distingue selezione testo da approvazione finale e offre preview solo
-di derivati disponibili.
+Il worker usa workspace privati, lease e heartbeat. Il lock condiviso
+con la pulizia coordina la finalizzazione. Il tipo di lavorazione
+determina se il risultato viene registrato come `Asset` o `TrackMedia`.
+Le revisioni dei testi e le approvazioni restano nel database.
 
 ## Archivio brano e distribuzione manuale (SIP-0022)
 
@@ -132,10 +111,12 @@ rifiuta un percorso che coincide o annida quello del vault). Cancellazione
 mostra prima le dipendenze (pacchetti, job attivi) e resta per versione o
 intero archivio; i metadati restano come storico dopo lo shred.
 
-`services/canvas.py` riusa il motore job/outbox di SIP-0017 (`GenerationJob`
-con `kind="canvas"`, campi `source_media_id`/`output_media_id`) per generare
-il loop muto 3–8s 9:16 da foto/copertina/video, con profilo di validazione
-distinto da quello dei video social (niente audio, aspect ratio fisso).
+`services/canvas_adapt.py` adatta il video sorgente a un loop verticale
+9:16 muto di 3–8 secondi. `services/promo_video.py` genera l’estratto
+verticale o il video YouTube orizzontale dell’intero brano.
+`track_archive.generated_video_expires_at` riconosce i due MP4 tramite
+i metadati e calcola 24 ore dalla creazione. Lo sweep esclude i video
+caricati dall’utente da questa regola.
 
 `services/distribution.py` costruisce lo snapshot di consegna per una
 `Release` (`ReleaseTrack` per ordine/disco), calcola i file richiesti dal
@@ -158,7 +139,7 @@ aperti/tutti/conclusi, ricerca su titolo/artista/identificativo, stato
 distribuzione via `EXISTS` su `ReleaseTrack`/`Release`, ordinamento
 `updated_at`/`title`) e pagina server-side (10/25/50). `Track.updated_at` non
 si affida al solo `onupdate` dell'ORM: `generation.touch()` lo aggiorna
-esplicitamente da `track_archive.py`, `canvas.py`, `distribution.py` e
+esplicitamente da `track_archive.py`, `canvas_adapt.py`, `distribution.py` e
 `app/api/catalog.py` a ogni mutazione di archivio/release/identificativi, che
 scrivono righe collegate e non la riga `tracks` stessa.
 
@@ -166,11 +147,11 @@ scrivono righe collegate e non la riga `tracks` stessa.
 indipendente da `Release.state` (stato distribuzione, SIP-0022): concludere e
 riaprire sono mutazioni esplicite (`tracklist.conclude`/`reopen`) con lock
 condiviso, controllo di versione su `updated_at` e rifiuto se esistono
-`GenerationJob`/`PublishJob` attivi sul brano.
+lavori attivi sul brano.
 
-`app/api/ui.py` espone la homepage su `/` e ha spostato il flusso guidato
-esistente su `/lavorazione`; i vecchi link `/?track=...&passo=...` e
-`?nuova=1` restano validi via redirect 307.
+`app/api/ui.py` espone la homepage. La scheda `/brani/{id}` ha sostituito il
+vecchio percorso `/lavorazione`; la pagina `/archivio` e la ricerca rapida
+sono uscite dal prodotto (SIP-0087).
 
 ## Loudness e versioni master (SIP-0024)
 
@@ -190,26 +171,35 @@ scelta.
 `app/api/catalog.py` espone analisi, normalizzazione, selezione e anteprima
 privata. L'anteprima accetta un solo intervallo HTTP Range, non usa cache
 pubbliche e ricontrolla la disponibilita' del media durante lo streaming.
-`track.html`/`catalog.js` presentano il confronto sorgente-normalizzata con
-due elementi audio: il cambio sincronizza tempo, volume, velocita' e play.
 
-## Evoluzione prevista
+Elenco dei brani e playlist non trasmettono il master: suonano una copia MP3
+a 192 kbps (`services/audio_preview.py`, SIP-0086) servita da
+`/api/catalog/media/{id}/listen`. Il task periodico `prepare_listening_copies`
+la crea ogni minuto per i master attivi, un giro alla volta e con un tempo
+massimo, e toglie quelle dei master non piu' attivi. Finche' la copia non e'
+pronta si suona il master. La copia e' una cache: non pesa sulla capienza e
+sparisce con il file e con il brano.
 
-[Percorso di implementazione](implementation-plan.md): SIP-0016/0018
-propongono storyboard da immagini, SIP-0038 il registro dei depositi,
-SIP-0021 isola l'eventuale generazione video esterna. La UI resta Jinja2 con
-JavaScript dedicato; Celery resta esecutore, PostgreSQL fonte dello stato.
-Nessuna migrazione a SPA, nuovo broker o provider video richiesta dalla
-baseline fotografica. Questa sezione descrive destinazione progettuale, non
-componenti gia' presenti.
+## Audit (SIP-0015, SIP-0087)
 
-## Stato implementato
+Nella tabella `audit_events` entrano solo le operazioni sensibili elencate in
+`services/audit_policy.py`: accessi, download, eliminazioni, consegna e
+identita' della release, potatura del registro. Un listener `before_flush`
+sulla sessione toglie gli altri eventi dal salvataggio e li scrive nel log
+dell'applicazione (`sonarpush.audit`). La potatura giornaliera rimuove gli
+eventi sensibili oltre `SP_AUDIT_RETENTION_MONTHS` (12 di default) e quelli
+non sensibili di qualsiasi data. Ogni servizio del compose ruota i propri log.
 
-Indice e verifiche nella documentazione privata. L'architettura di generazione
-comprende oggi anche `services/audio.py`, `clip.py`, `artwork.py`,
-`content_pipeline.py`, `wizard.py`, `agents/content.py` e API campagne, oltre
-a `services/track_archive.py`, `distribution.py`, `canvas.py`, `loudness.py`,
-`generation.py`/`generation_runner.py`, `app/api/catalog.py` per SIP-0022 e
-SIP-0024 e `services/tracklist.py`/`app/api/ui.py` per SIP-0023.
-Pubblicazione, outreach e ingest conservano task che sollevano
-`NotImplementedError`; il dry-run publishing resta da costruire.
+## Materiali e copie
+
+- `stems.py` registra le separazioni come media del brano. `stem_midi.py` gestisce trascrizioni e anteprime. `stem_backing_jobs.py` genera basi senza uno strumento.
+- `mp3_export.py` produce MP3 con tag e WAV per tastiere. Le copie usano la durata configurata per gli export MP3.
+- `distribution.export_zip` richiede approvazione, verifica le sorgenti e crea un file temporaneo. `catalog.stream_download` limita la durata del trasferimento tramite `SP_DISTRIBUTION_PACKAGE_TTL_HOURS` e chiude lo stream anche in caso di disconnessione. Il pacchetto logico, il manifest e i digest restano nel database.
+
+## Limiti e prossime modifiche
+
+La base tecnica comprende il broker, i job, il vault e i provider opzionali.
+Restano fuori ambito i connettori di pubblicazione automatica e l’outreach.
+Le [scadenze approvate](ciclo-brano.md#cosa-scaricare) richiedono ancora
+inventario, simulazione e migrazione. Non applicare retroattivamente
+i nuovi termini a partire dalle date storiche.

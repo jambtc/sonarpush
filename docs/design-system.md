@@ -94,6 +94,8 @@ Ogni badge di stato abbina colore e testo (mai il solo colore), incluso il
 nuovo blocco "Stato del sistema" in `/archivio`, prima testo semplice
 colorato via `.on`/`.off`, ora badge `.state` con pallino — stessa forma
 gia' in uso per job/asset/release, non una forma nuova per i servizi.
+(Dal 2026-12-22 la pagina `/archivio` non esiste piu', SIP-0087: il blocco
+"Stato del sistema" e' uscito con lei.)
 
 ### Perche' non i badge SIP in interfaccia
 
@@ -145,7 +147,8 @@ colonna senza dipendere da hover.
 
 **Badge di stato**: pallino colorato (8px, uno dei cinque token di stato) +
 testo, mai il solo colore o bordo. Applicato a `.state` e ora anche al
-blocco "Stato del sistema" (`/archivio`), prima solo testo colorato.
+blocco "Stato del sistema" (`/archivio`, rimosso con SIP-0087), prima solo
+testo colorato.
 
 **Stato servizi** (`.service-status`): variante orizzontale dei badge di
 stato per un elenco corto di flag (ambiente, pubblicazione, agenti AI,

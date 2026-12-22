@@ -52,16 +52,42 @@
     <section class="app-stage">
       {% block page_header %}<header class="app-topbar">
         <div><p class="eyebrow">{% block eyebrow %}Studio musicale{% endblock %}</p><h1>{% block page_title %}sonarpush{% endblock %}</h1><p class="page-subtitle">{% block page_subtitle %}{% endblock %}</p></div>
-        <div class="topbar-actions"><div data-vue-island="command-palette"></div>{% block page_actions %}{% endblock %}</div>
+        <div class="topbar-actions">{% block page_actions %}{% endblock %}</div>
       </header>{% endblock %}
       <main id="main-content" class="app-content" tabindex="-1">{% block content %}{% endblock %}</main>
     </section>
   </div>
-  <nav class="mobile-nav" aria-label="Navigazione mobile">
-    <a href="/" class="{{ 'active' if request.url.path == '/' }}"{% if request.url.path == '/' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#grid"></use></svg><span>Brani</span></a>
-        <a href="/archivio" class="{{ 'active' if request.url.path == '/archivio' }}"{% if request.url.path == '/archivio' %} aria-current="page"{% endif %}><svg><use href="/static/icons.svg#archive"></use></svg><span>Archivio</span></a>
-    <button type="button" data-new-track><svg><use href="/static/icons.svg#plus"></use></svg><span>Nuovo</span></button>
+  {# On phones the bar holds playlists and the menu (SIP-0088). #}
+  <nav class="mobile-nav" data-mobile-nav aria-label="{{ translate('Mobile navigation') }}">
+    <a href="/" class="{{ 'active' if request.url.path == '/' }}"{% if request.url.path == '/' %} aria-current="page"{% endif %}><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span>{{ translate('Tracks') }}</span></a>
+    <button type="button" class="{{ 'active' if request.url.path.startswith('/raccolte') }}" data-sheet-open="playlists" aria-haspopup="dialog" aria-controls="sheet-playlists" aria-expanded="false"><svg aria-hidden="true"><use href="/static/icons.svg#list"></use></svg><span>{{ translate('Playlists') }}</span></button>
+    <button type="button" data-new-track><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg><span>{{ translate('New') }}</span></button>
+    <button type="button" data-sheet-open="menu" aria-haspopup="dialog" aria-controls="sheet-menu" aria-expanded="false"><svg aria-hidden="true"><use href="/static/icons.svg#menu"></use></svg><span>{{ translate('Menu') }}</span></button>
   </nav>
+  <dialog id="sheet-playlists" class="sheet" data-sheet="playlists" aria-labelledby="sheet-playlists-title"
+    data-label-play="{{ translate('Listen: {title}') }}" data-label-loading="{{ translate('Loading playlists…') }}"
+    data-label-empty="{{ translate('No playlists yet.') }}" data-label-error="{{ translate('Could not load the playlists. Try again.') }}">
+    <div class="sheet-card">
+      <div class="sheet-head"><h2 id="sheet-playlists-title">{{ translate('Playlists') }}</h2><button type="button" class="sheet-close" data-sheet-close aria-label="{{ translate('Close') }}"><svg aria-hidden="true"><use href="/static/icons.svg#close"></use></svg></button></div>
+      <p class="sheet-status" data-sheet-status role="status" hidden></p>
+      <ul class="sheet-list" data-sheet-playlists></ul>
+      <a class="sheet-link is-add" href="/raccolte/nuova"><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>{{ translate('New playlist') }}</a>
+    </div>
+  </dialog>
+  <dialog id="sheet-menu" class="sheet" data-sheet="menu" aria-labelledby="sheet-menu-title">
+    <div class="sheet-card">
+      <div class="sheet-head"><h2 id="sheet-menu-title">{{ translate('Menu') }}</h2><button type="button" class="sheet-close" data-sheet-close aria-label="{{ translate('Close') }}"><svg aria-hidden="true"><use href="/static/icons.svg#close"></use></svg></button></div>
+      <h3>{{ translate('Registries') }}</h3>
+      <ul class="sheet-list">
+        <li><a class="sheet-link" href="/artisti"><svg aria-hidden="true"><use href="/static/icons.svg#user"></use></svg>{{ translate('Artists') }}</a></li>
+        <li><a class="sheet-link" href="/anagrafiche/etichette"><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg>{{ translate('Labels') }}</a></li>
+        <li><a class="sheet-link" href="/anagrafiche/distributori"><svg aria-hidden="true"><use href="/static/icons.svg#spark"></use></svg>{{ translate('Distributors') }}</a></li>
+        <li><a class="sheet-link" href="/anagrafiche/enti"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg>{{ translate('Deposit bodies') }}</a></li>
+      </ul>
+      <button type="button" class="sheet-link" data-sheet-install hidden><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>{{ translate('Install app') }}</button>
+      <div class="sheet-account"><span>{{ user.email }}</span><form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="sheet-link"><svg aria-hidden="true"><use href="/static/icons.svg#logout"></use></svg>{{ translate('Sign out') }}</button></form></div>
+    </div>
+  </dialog>
   <div id="pwa-update" class="pwa-update" role="status" aria-live="polite" hidden>
     <span>È disponibile una versione nuova di sonarpush.</span>
     <span class="inline"><button type="button" class="button button-primary" data-pwa-apply>Aggiorna</button><button type="button" class="button button-ghost" data-pwa-later>Più tardi</button></span>

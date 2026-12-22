@@ -175,6 +175,15 @@ def purge_audit() -> dict:
     return result
 
 
+@celery_app.task(name="app.workers.tasks.prepare_listening_copies")
+def prepare_listening_copies() -> dict[str, int]:
+    """Copie d'ascolto dei master attivi sempre pronte (SIP-0086)."""
+    from app.services import audio_preview
+
+    with SessionLocal() as session:
+        return audio_preview.prepare_listening_copies(session)
+
+
 @celery_app.task(name="app.workers.tasks.generate_campaign_content")
 def generate_campaign_content(campaign_id: int) -> int:
     """Legacy adapter: persist an idempotent request before executing."""

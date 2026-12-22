@@ -8,7 +8,7 @@ import pytest
 
 from app.models import Track, TrackCollection, TrackCollectionItem
 
-PAGES = ["/", "/raccolte", "/artisti", "/anagrafiche/etichette", "/archivio"]
+PAGES = ["/", "/raccolte", "/artisti", "/anagrafiche/etichette"]
 
 
 def _bar(page: str) -> str:
@@ -51,11 +51,26 @@ def test_list_menu_reaches_every_section(logged_client):
         ("/anagrafiche/etichette", "Etichette"),
         ("/anagrafiche/distributori", "Distributori"),
         ("/anagrafiche/enti", "Enti di deposito"),
-        ("/archivio", "Archivio"),
     ]:
         assert f'href="{href}"' in menu
         assert f'<span class="name">{label}</span>' in menu
-    assert menu.index("Enti di deposito") < menu.index("Archivio")
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_no_archive_and_no_quick_search(logged_client, path):
+    """SIP-0087: Archivio e ricerca rapida escono dal prodotto."""
+    page = logged_client.get(path).text
+    assert 'href="/archivio"' not in page
+    assert "command-palette" not in page
+
+
+def test_the_dossier_has_no_quick_search(logged_client, db_session):
+    track = Track(title="Scheda", catalog={})
+    db_session.add(track)
+    db_session.commit()
+    page = logged_client.get(f"/brani/{track.id}").text
+    assert "command-palette" not in page
+    assert 'href="/archivio"' not in page
 
 
 def test_list_menu_lists_playlists_with_count_and_escaped_title(

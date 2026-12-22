@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import AuditEvent
+from app.services.audit_policy import SENSITIVE_KINDS
 
 
 def cutoff(now: datetime | None = None) -> datetime | None:
@@ -35,20 +36,21 @@ def purge(session: Session, now: datetime | None = None) -> dict:
     l'esecuzione del giorno dopo.
     """
     limit = cutoff(now)
-    if limit is None:
-        return {"removed": 0, "cutoff": None}
+    stamp = limit.isoformat() if limit else None
+    # Gli eventi non sensibili non si conservano a nessuna eta' (SIP-0087):
+    # qui spariscono anche quelli salvati prima che esistesse il filtro.
+    expired: ColumnElement[bool] = AuditEvent.kind.not_in(SENSITIVE_KINDS)
+    if limit is not None:
+        expired = or_(expired, AuditEvent.created_at < limit)
 
     batch = max(1, get_settings().sp_audit_purge_batch)
     ids = list(
         session.scalars(
-            select(AuditEvent.id)
-            .where(AuditEvent.created_at < limit)
-            .order_by(AuditEvent.id)
-            .limit(batch)
+            select(AuditEvent.id).where(expired).order_by(AuditEvent.id).limit(batch)
         )
     )
     if not ids:
-        return {"removed": 0, "cutoff": limit.isoformat()}
+        return {"removed": 0, "cutoff": stamp}
 
     session.execute(delete(AuditEvent).where(AuditEvent.id.in_(ids)))
     # Un audit che si pota da solo senza lasciare traccia della potatura e' un
@@ -57,8 +59,8 @@ def purge(session: Session, now: datetime | None = None) -> dict:
     session.add(
         AuditEvent(
             kind="audit.purged",
-            subject=f"before:{limit.date().isoformat()}",
+            subject=f"before:{limit.date().isoformat()}" if limit else "routine",
             detail=f"removed={len(ids)}",
         )
     )
-    return {"removed": len(ids), "cutoff": limit.isoformat()}
+    return {"removed": len(ids), "cutoff": stamp}

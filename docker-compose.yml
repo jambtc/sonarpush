@@ -1,3 +1,10 @@
+# Senza rotazione i log dei container crescono senza limite (SIP-0087).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   api:
     build:
@@ -22,6 +29,7 @@ services:
     expose:
       - "8000"
     restart: unless-stopped
+    logging: *default-logging
     networks:
       default:
         aliases:
@@ -50,6 +58,7 @@ services:
       - postgres
       - redis
     restart: unless-stopped
+    logging: *default-logging
 
   beat:
     build:
@@ -71,6 +80,7 @@ services:
       - postgres
       - redis
     restart: unless-stopped
+    logging: *default-logging
 
   postgres:
     image: postgres:16-alpine
@@ -83,6 +93,7 @@ services:
     volumes:
       - db-data:/var/lib/postgresql/data
     restart: unless-stopped
+    logging: *default-logging
 
   redis:
     image: redis:7-alpine
@@ -94,6 +105,7 @@ services:
     volumes:
       - redis-data:/data
     restart: unless-stopped
+    logging: *default-logging
 
   web-gateway:
     image: caddy:2-alpine
@@ -107,6 +119,7 @@ services:
     depends_on:
       - api
     restart: unless-stopped
+    logging: *default-logging
 
   # Profilo opzionale: agenti AI in locale, senza API key e senza costi.
   # docker compose --profile local-llm up -d
@@ -121,6 +134,7 @@ services:
     expose:
       - "11434"
     restart: unless-stopped
+    logging: *default-logging
     # Per GPU: decommentare il blocco deploy qui sotto
     # deploy:
     #   resources:

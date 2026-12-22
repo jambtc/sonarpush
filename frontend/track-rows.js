@@ -20,8 +20,9 @@ export function initTrackRows(root, win = window) {
   if (!list) return null
   const doc = root.ownerDocument
   const rows = () => [...list.querySelectorAll('[data-track-row]')]
+  // A playlist started from the bottom sheet brings its own queue (SIP-0088).
   const playable = () => {
-    const queue = collections ? current?.closest('[data-play-queue]') : list
+    const queue = current?.closest('[data-play-queue]') || (collections ? null : list)
     return queue ? [...queue.querySelectorAll('[data-play-url]:not([disabled])')] : []
   }
   const bar = root.querySelector('[data-list-player]')
@@ -159,6 +160,29 @@ export function initTrackRows(root, win = window) {
       try { mediaSession.setActionHandler(action, active ? handler : null) } catch { /* Unsupported action. */ }
     }
   }
+  // The bottom sheet asks to play a playlist. Building the queue and starting
+  // happen inside the same tap, which iPhone requires to allow sound.
+  function playQueue(event) {
+    const tracks = (event.detail?.tracks || []).filter((track) => track?.audio_url)
+    if (!tracks.length) return
+    event.preventDefault()
+    root.querySelector('[data-sheet-queue]')?.remove()
+    const queue = doc.createElement('ol')
+    queue.hidden = true
+    queue.dataset.playQueue = ''
+    queue.dataset.sheetQueue = ''
+    for (const track of tracks) {
+      const button = doc.createElement('button')
+      button.type = 'button'
+      button.dataset.playUrl = track.audio_url
+      button.dataset.playTitle = track.title || ''
+      button.dataset.playArtist = track.artist || ''
+      queue.append(button)
+    }
+    root.append(queue)
+    start(queue.querySelector('button'))
+  }
+  win.addEventListener?.('sonarpush:play-queue', playQueue, options)
   previous?.addEventListener('click', handlers.previoustrack, options)
   next?.addEventListener('click', handlers.nexttrack, options)
   audio.addEventListener('play', () => {

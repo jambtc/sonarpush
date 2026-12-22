@@ -20,8 +20,6 @@
     <li><a class="list-menu-item" href="/anagrafiche/distributori"><svg aria-hidden="true"><use href="/static/icons.svg#spark"></use></svg><span class="name">{{ translate('Distributors') }}</span></a></li>
     <li><a class="list-menu-item" href="/anagrafiche/enti"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Deposit bodies') }}</span></a></li>
   </ul>
-  <ul class="list-menu-end"><li><a class="list-menu-item" href="/archivio"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Archive') }}</span></a></li></ul>
-  <div data-vue-island="command-palette"></div>
 </nav>
 <div id="homepage" data-track-count="{{ result.rows|length }}">
   <div id="homepage-message" role="status" aria-live="polite"></div>
@@ -81,9 +79,9 @@
   <nav class="pagination" aria-label="{{ translate('Pagination') }}">{% if result.page > 1 %}<a href="{{ page_url(pagina=result.page - 1) }}">← {{ translate('Previous') }}</a>{% endif %}<span>{{ translate_format('Page {page} of {pages} · 1 track' if result.total == 1 else 'Page {page} of {pages} · {total} tracks', {'page': result.page, 'pages': result.pages, 'total': result.total}) }}</span>{% if result.page < result.pages %}<a href="{{ page_url(pagina=result.page + 1) }}">{{ translate('Next page') }} →</a>{% endif %}</nav>
   <aside class="collection-player list-player" data-list-player hidden aria-label="{{ translate('Player') }}"><span class="list-player-now"><small>{{ translate('Now playing') }}</small><strong data-list-player-title></strong><span data-list-player-artist></span></span>
     <div class="queue-controls">
-      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled>⏮</button>
+      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
       <audio controls preload="none" data-list-player-audio></audio>
-      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled>⏭</button>
+      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
     </div>
     <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
   </aside>

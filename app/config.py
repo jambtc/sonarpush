@@ -144,7 +144,8 @@ class Settings(BaseSettings):
     sp_job_catchup_hours: int = 24
 
     # Audit (SIP-0015)
-    sp_audit_retention_months: int = 24
+    # Solo eventi sensibili, dodici mesi (SIP-0087).
+    sp_audit_retention_months: int = 12
 
     # Sicurezza (SIP-0006)
     sp_admin_email: str = "admin@example.com"

@@ -107,13 +107,16 @@ def test_generate_drafts_uses_the_track_smartlink(
 
 
 def test_generate_drafts_writes_an_audit_event(
-    db_session: Session, campaign: Campaign
+    db_session: Session, campaign: Campaign, caplog
 ):
-    content_pipeline.generate_drafts(db_session, campaign.id)
-    db_session.commit()
+    """Evento di routine: va nel log dell'app, non nel database (SIP-0087)."""
+    with caplog.at_level("INFO", logger="sonarpush.audit"):
+        content_pipeline.generate_drafts(db_session, campaign.id)
+        db_session.commit()
 
+    assert "kind=content.generated" in caplog.text
     kinds = [event.kind for event in db_session.query(AuditEvent).all()]
-    assert "content.generated" in kinds
+    assert "content.generated" not in kinds
 
 
 def test_generate_drafts_rejects_an_unknown_campaign(db_session: Session):

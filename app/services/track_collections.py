@@ -14,7 +14,7 @@ from app.models import (
     TrackCollectionItem,
     TrackMedia,
 )
-from app.services import distribution, generation, track_archive
+from app.services import audio_preview, distribution, generation, track_archive
 
 MAX_TRACKS = 500
 
@@ -112,9 +112,7 @@ def save(
 
 def list_all(session: Session) -> list[dict]:
     """Le playlist, con i brani che contengono: serve a chi aggiunge."""
-    rows = session.scalars(
-        select(TrackCollection).order_by(TrackCollection.title)
-    )
+    rows = session.scalars(select(TrackCollection).order_by(TrackCollection.title))
     return [
         {
             "id": row.id,
@@ -207,6 +205,19 @@ def remove(session: Session, collection: TrackCollection, user_id: int) -> None:
     session.commit()
 
 
+def listening_url(master: TrackMedia | None) -> str | None:
+    """La copia MP3 quando e' pronta, altrimenti il master (SIP-0086).
+
+    Il master resta la riserva: l'ascolto non aspetta mai il worker.
+    """
+    if master is None or not track_archive.available(master):
+        return None
+    ready = audio_preview.listening_ready(master)
+    if audio_preview.needs_listening_copy(master) and ready:
+        return f"/api/catalog/media/{master.id}/listen"
+    return f"/api/catalog/media/{master.id}/preview"
+
+
 def track_payload(session: Session, track: Track) -> dict:
     master = distribution.latest(session, track.id, "master")
     duration = float((master.technical if master else {}).get("duration") or 0)
@@ -215,11 +226,7 @@ def track_payload(session: Session, track: Track) -> dict:
         "title": track.title,
         "artist": str((track.catalog or {}).get("artist") or ""),
         "duration": duration,
-        "audio_url": (
-            f"/api/catalog/media/{master.id}/preview"
-            if master and track_archive.available(master)
-            else None
-        ),
+        "audio_url": listening_url(master),
     }
 
 

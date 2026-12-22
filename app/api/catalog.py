@@ -2040,6 +2040,33 @@ def preview_media_compact(
         path = audio_preview.preview_path(media)
     except audio_preview.AudioPreviewError as exc:
         raise HTTPException(409, str(exc)) from exc
+    return _compressed_audio(
+        request, session, media, path, f"stem-{media.stem_role or media.id}"
+    )
+
+
+@router.get("/api/catalog/media/{media_id}/listen")
+def listen_media(
+    media_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Copia d'ascolto MP3 di un master (SIP-0086), per elenco e playlist.
+
+    Il worker la prepara in anticipo; se manca si crea qui. Download, analisi
+    e consegna restano sul master senza perdita.
+    """
+    media = get(session, TrackMedia, media_id)
+    try:
+        path = audio_preview.listening_copy(media)
+    except audio_preview.AudioPreviewError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _compressed_audio(request, session, media, path, "ascolto")
+
+
+def _compressed_audio(
+    request: Request, session: Session, media: TrackMedia, path: Path, label: str
+) -> StreamingResponse:
     size = path.stat().st_size
     start, end, status = requested_byte_range(request.headers.get("range"), size)
     title_prefix = Path(
@@ -2049,15 +2076,13 @@ def preview_media_compact(
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-store",
         "Content-Length": str(end - start + 1),
-        "Content-Disposition": (
-            f'inline; filename="{title_prefix}-stem-{media.stem_role or media.id}.mp3"'
-        ),
+        "Content-Disposition": f'inline; filename="{title_prefix}-{label}.mp3"',
         "X-Content-Type-Options": "nosniff",
     }
     if status == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-    # Stessa via dell'anteprima senza perdita: se lo stem viene eliminato,
-    # lo streaming dell'anteprima si ferma con lui.
+    # Stessa via dell'anteprima senza perdita: se il file viene eliminato,
+    # lo streaming della copia si ferma con lui.
     return StreamingResponse(
         stream_range(session.get_bind(), media.id, path, start, end - start + 1),
         status_code=status,
@@ -3167,6 +3192,19 @@ def _save_collection(
 
 class TrackRef(d.Input):
     track_id: int
+
+
+@router.get("/api/catalog/collections")
+def list_collections(
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    """Le playlist con i brani da ascoltare, per il pannello mobile (SIP-0088)."""
+    rows = session.scalars(select(TrackCollection).order_by(TrackCollection.title))
+    return JSONResponse(
+        [track_collections.payload(session, row) for row in rows],
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/api/catalog/collections", dependencies=[Depends(require_csrf)])

@@ -126,9 +126,10 @@ def prepare(
     paths = [Path(item.storage_path) for item in media if item.storage_path]
     paths += [Path(item.storage_path) for item in assets if item.storage_path]
     paths += [
-        audio_preview.cached_path(item)
+        path
         for item in media
         if item.content_type.startswith("audio/")
+        for path in audio_preview.cached_paths(item)
     ]
     paths += [
         artwork.cached_thumbnail_path(Path(item.storage_path))

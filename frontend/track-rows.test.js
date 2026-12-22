@@ -37,6 +37,47 @@ beforeEach(() => {
 })
 afterEach(() => { api?.destroy(); vi.restoreAllMocks() })
 
+describe('playlist from the bottom sheet (SIP-0088)', () => {
+  function ask(tracks) {
+    const request = new CustomEvent('sonarpush:play-queue', { cancelable: true, detail: { tracks } })
+    window.dispatchEvent(request)
+    return request
+  }
+
+  it('plays the playlist queue in the list player and moves along it', () => {
+    const root = page()
+    api = initTrackRows(root, window)
+    const request = ask([
+      { title: 'P1', artist: 'Duo', audio_url: '/p1.mp3' },
+      { title: 'Muta', artist: 'Duo', audio_url: null },
+      { title: 'P2', artist: 'Duo', audio_url: '/p2.mp3' },
+    ])
+    expect(request.defaultPrevented).toBe(true)
+    const audio = root.querySelector('audio')
+    expect(audio.getAttribute('src')).toBe('/p1.mp3')
+    expect(root.querySelector('[data-list-player-title]').textContent).toBe('P1')
+    root.querySelector('[data-player-next]').click()
+    expect(audio.getAttribute('src')).toBe('/p2.mp3')
+    expect(root.querySelector('[data-player-next]').disabled).toBe(true)
+  })
+
+  it('replaces an earlier playlist queue instead of stacking them', () => {
+    const root = page()
+    api = initTrackRows(root, window)
+    ask([{ title: 'A', audio_url: '/a.mp3' }])
+    ask([{ title: 'B', audio_url: '/b.mp3' }])
+    expect(root.querySelectorAll('[data-sheet-queue]')).toHaveLength(1)
+    expect(root.querySelector('audio').getAttribute('src')).toBe('/b.mp3')
+  })
+
+  it('leaves a playlist without audio to the link', () => {
+    const root = page()
+    api = initTrackRows(root, window)
+    expect(ask([{ title: 'Muta', audio_url: null }]).defaultPrevented).toBe(false)
+    expect(root.querySelector('[data-list-player]').hidden).toBe(true)
+  })
+})
+
 describe('track list rows', () => {
   it('moves between rows with the arrows and focuses search with slash', () => {
     const root = page()
