@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.config import get_settings
-from app.models import Track
+from app.models import Track, TrackMedia
 from app.services import audio_preview, track_collections, track_deletion
 from app.services import track_archive as archive
 
@@ -23,6 +23,22 @@ def archive_env(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "sp_vault_path", str(tmp_path / "vault"))
     monkeypatch.setattr(settings, "sp_artwork_path", str(tmp_path / "artwork"))
     return tmp_path
+
+
+def test_asking_about_a_copy_never_writes(tmp_path, monkeypatch):
+    """Track lists ask on every page; CI has no writable artwork folder."""
+    missing = tmp_path / "missing" / "artwork"
+    monkeypatch.setattr(get_settings(), "sp_artwork_path", str(missing))
+
+    def refuse(*args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(missing))
+
+    monkeypatch.setattr(audio_preview.Path, "mkdir", refuse)
+    media = TrackMedia(sha256="a" * 64, role="master", content_type="audio/wav")
+    assert audio_preview.listening_ready(media) is False
+    assert len(audio_preview.cached_paths(media)) == 3
+    audio_preview.forget(media)
+    assert not missing.exists()
 
 
 def _wav(frames: int = 44100 * 2, level: int = 0x10) -> bytes:

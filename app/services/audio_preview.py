@@ -43,8 +43,18 @@ class AudioPreviewError(RuntimeError):
     pass
 
 
+def _cache_dir() -> Path:
+    """Where the copies live, without touching the disk.
+
+    Asking whether a copy is ready happens on every page that lists tracks:
+    it must never need write access.
+    """
+    return Path(get_settings().sp_artwork_path) / "audio-previews"
+
+
 def cache_root() -> Path:
-    root = Path(get_settings().sp_artwork_path) / "audio-previews"
+    """The copies folder, created when something is about to be written."""
+    root = _cache_dir()
     root.mkdir(parents=True, exist_ok=True)
     os.chmod(root, 0o700)
     return root
@@ -56,7 +66,7 @@ def _key(media: TrackMedia, clean: bool = True) -> str:
 
 
 def cached_path(media: TrackMedia) -> Path:
-    return cache_root() / f"{_key(media)}.mp3"
+    return _cache_dir() / f"{_key(media)}.mp3"
 
 
 def preview_path(media: TrackMedia) -> Path:
@@ -117,7 +127,7 @@ def cached_paths(media: TrackMedia) -> list[Path]:
     """Tutte le copie che possono esistere per un file, per la pulizia."""
     return [
         cached_path(media),
-        cache_root() / f"{_key(media, clean=False)}.mp3",
+        _cache_dir() / f"{_key(media, clean=False)}.mp3",
         listening_path(media),
     ]
 
@@ -135,7 +145,7 @@ def listening_path(media: TrackMedia) -> Path:
     digest = hashlib.sha256(
         f"{media.sha256}:listen:{LISTEN_BITRATE_KBPS}".encode()
     ).hexdigest()
-    return cache_root() / f"{LISTEN_PREFIX}{digest}.mp3"
+    return _cache_dir() / f"{LISTEN_PREFIX}{digest}.mp3"
 
 
 def needs_listening_copy(media: TrackMedia) -> bool:

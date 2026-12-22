@@ -7,14 +7,7 @@
   <title>{% block title %}sonarpush{% endblock %}</title>
   {% for href in vite.css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
   <meta name="csrf-token" content="{{ csrf_token }}">
-  {# Installabile da telefono (SIP-0060). #}
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/favicon.ico" sizes="32x32">
-  <link rel="icon" href="/static/icons/icon-192.png" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-  <meta name="theme-color" content="#6366f1">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  {% include "_pwa_head.html" %}
   {% block head %}{% endblock %}
 </head>
 <body class="app-body {% block body_class %}{% endblock %}">

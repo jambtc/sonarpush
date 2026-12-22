@@ -6,6 +6,7 @@
   <title>sonarpush &middot; accesso</title>
   {% set vite = vite_entry('frontend/main.js') %}
   {% for href in vite.css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+  {% include "_pwa_head.html" %}
 </head>
 <body class="login-page">
   <main class="login-shell">
