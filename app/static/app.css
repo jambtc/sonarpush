@@ -541,13 +541,6 @@ select.mini { padding: .3rem .4rem; font-size: .82rem; max-width: 160px; }
 .artist-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
 .artist-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-0); }
 .artist-row-name { font-weight: 650; font-size: 1rem; flex: 1 1 12rem; min-width: 0; }
-.artist-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
-.artist-facts dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.artist-facts dd { margin: .2rem 0 0; }
-.artist-links { list-style: none; margin: .4rem 0 1rem; padding: 0; display: grid; gap: .4rem; }
-.artist-links li { display: flex; gap: .8rem; flex-wrap: wrap; align-items: baseline; }
-.artist-links li span { color: var(--muted); font-size: .8rem; flex: 0 0 8rem; }
-.artist-links li a { overflow-wrap: anywhere; min-width: 0; }
 .playlist-host { position: relative; display: inline-flex; }
 .modal-open { overflow: hidden; }
 .playlist-modal-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.72); backdrop-filter: blur(4px); }

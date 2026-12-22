@@ -1194,14 +1194,17 @@ def test_dossier_validates_only_the_active_release(logged_client, prepared, db_s
         'id="release-review"', 1
     )[0]
     assert "Singolo" in phase
-    assert "Altro brano incompleto:" not in phase
+    # Missing items are grouped and named in words (SIP-0102).
+    assert "Altro brano incompleto — " not in phase
 
     album_page = logged_client.get(f"/brani/{master.track_id}?release_id={album_id}").text
     album_phase = album_page.split('id="release-package"', 1)[1].split(
         'id="release-review"', 1
     )[0]
     assert "Album incompleto" in album_phase
-    assert "Altro brano incompleto:" in album_phase
+    assert "Altro brano incompleto — " in album_phase
+    assert 'class="check-rows delivery-checks"' in album_phase
+    assert 'data-check="master" data-check-state="missing"' in album_phase
     assert f'value="{single.id}"' in album_page
     assert f'value="{album_id}" selected' in album_page
 

@@ -15,10 +15,10 @@
       <p class="catalog-summary">{{ translate('One name, even when it does several things.') }}</p>
     </div>
   </div>
-  <section class="panel">
-    <form class="catalog-grid" data-party-form data-after="/anagrafiche/{{ kind }}">
+  <section class="record" aria-label="{{ translate('New entry') }}">
+    <form class="catalog-grid record-form" data-party-form data-after="/anagrafiche/{{ kind }}">
       {% include "_party_fields.html" %}
-      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Crea</button><a class="button button-ghost" href="/anagrafiche/{{ kind }}">Annulla</a></div>
+      <div class="record-actions"><button type="submit" class="button button-primary">{{ translate('Create') }}</button><a class="button button-ghost" href="/anagrafiche/{{ kind }}">{{ translate('Cancel') }}</a></div>
     </form>
   </section>
 </div>

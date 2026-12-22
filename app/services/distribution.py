@@ -83,9 +83,7 @@ class Deposit(Input):
     deposit_id: str = Field(default="", max_length=255)
     mandate: str = Field(default="", max_length=255)
     started_on: date | None = None
-    state: Literal["da_avviare", "in_lavorazione", "completato", "respinto"] | None = (
-        None
-    )
+    state: Literal["da_avviare", "in_lavorazione", "completato", "respinto"] | None = None
     work_id: str = Field(default="", max_length=255)
     work_genre: str = Field(default="", max_length=255)
     work_activated_on: date | None = None
@@ -242,8 +240,7 @@ def cover_delivery_ok(media: TrackMedia | None) -> bool:
         and media.technical.get("width") == media.technical.get("height")
         and media.technical.get("width", 0) >= 1000
         and media.technical.get("color_mode") in (None, "RGB")
-        and media.technical.get("color_space")
-        in (None, "sRGB", "sRGB_assumed")
+        and media.technical.get("color_space") in (None, "sRGB", "sRGB_assumed")
     )
 
 
@@ -273,16 +270,35 @@ def cover_delivery_issues(media: TrackMedia | None) -> list[str]:
 
 
 def snapshot(session: Session, release: Release) -> dict:
+    return _snapshot(session, release)[0]
+
+
+def snapshot_with_checks(session: Session, release: Release) -> tuple[dict, list[dict]]:
+    """The snapshot, plus each missing item with its group (SIP-0102).
+
+    The groups stay out of the snapshot: its digest identifies the package,
+    and the checklist must not change it.
+    """
+    return _snapshot(session, release)
+
+
+def _snapshot(session: Session, release: Release) -> tuple[dict, list[dict]]:
     data = ReleaseData(**release.data).model_dump(mode="json")
     missing, materials, files, tracks = [], [], [], []
+    checks: list[dict] = []
+
+    def need(group: str, text: str, item: str, title: str = "") -> None:
+        missing.append(text)
+        checks.append({"group": group, "item": item, "title": title})
+
     for key in ("artist", "language", "genre", "stores", "territories"):
         if not data[key]:
-            missing.append(f"Release: {key}")
+            need("release", f"Release: {key}", key)
     links = members(session, release)
     if not links:
-        missing.append("Release: aggiungere almeno un brano")
+        need("release", "Release: aggiungere almeno un brano", "tracks")
     if release.kind == "single" and len(links) != 1:
-        missing.append("Singolo: selezionare esattamente un brano")
+        need("release", "Singolo: selezionare esattamente un brano", "single_track")
     cover = (
         session.get(TrackMedia, data["cover_media_id"])
         if data["cover_media_id"]
@@ -293,8 +309,10 @@ def snapshot(session: Session, release: Release) -> dict:
         and cover_delivery_ok(cover)
         and cover.track_id in {r.track_id for r in links}
     ):
-        missing.append(
-            "Release: copertina JPG o PNG quadrata, almeno 1000 px (3000 consigliati)"
+        need(
+            "cover",
+            "Release: copertina JPG o PNG quadrata, almeno 1000 px (3000 consigliati)",
+            "cover",
         )
     else:
         suffix = COVER_DELIVERY_FORMATS[cover.content_type]
@@ -323,50 +341,86 @@ def snapshot(session: Session, release: Release) -> dict:
             catalog["apple_artist_url"] = ""
         for key in ("artist", "language", "rights_confirmed"):
             if not catalog[key]:
-                missing.append(f"{track.title}: {key}")
+                group = "credits" if key == "rights_confirmed" else "track"
+                need(group, f"{track.title}: {key}", key, track.title)
         for key in ("explicit", "instrumental"):
             if catalog[key] is None:
-                missing.append(f"{track.title}: dichiarare {key}")
+                need("track", f"{track.title}: dichiarare {key}", key, track.title)
         for key in ("has_featured", "previously_released", "artist_profile_existing"):
             if catalog[key] is None:
-                missing.append(f"{track.title}: dichiarare {key}")
+                need("track", f"{track.title}: dichiarare {key}", key, track.title)
         if catalog["composition_type"] is None:
-            missing.append(f"{track.title}: dichiarare brano originale o cover")
+            need(
+                "track",
+                f"{track.title}: dichiarare brano originale o cover",
+                "composition_type",
+                track.title,
+            )
         elif catalog["composition_type"] == "cover":
             for key in ("cover_original_artist", "cover_original_title"):
                 if not catalog[key]:
-                    missing.append(f"{track.title}: {key}")
+                    need("track", f"{track.title}: {key}", key, track.title)
             if not catalog["cover_license_confirmed"]:
-                missing.append(f"{track.title}: confermare percorso licenza cover")
+                need(
+                    "credits",
+                    f"{track.title}: confermare percorso licenza cover",
+                    "cover_license_confirmed",
+                    track.title,
+                )
         if catalog["has_featured"] and not catalog["featured"]:
-            missing.append(f"{track.title}: artista featuring")
+            need("track", f"{track.title}: artista featuring", "featured", track.title)
         if catalog["previously_released"] and not catalog["original_release_date"]:
-            missing.append(f"{track.title}: data pubblicazione originale")
+            need(
+                "track",
+                f"{track.title}: data pubblicazione originale",
+                "original_release_date",
+                track.title,
+            )
         if catalog["artist_profile_existing"]:
             stores = {s.lower() for s in data["stores"]}
             if "spotify" in stores and not catalog["spotify_artist_url"]:
-                missing.append(f"{track.title}: profilo artista Spotify")
+                need(
+                    "track",
+                    f"{track.title}: profilo artista Spotify",
+                    "spotify_artist_url",
+                    track.title,
+                )
             if {"apple music", "itunes"} & stores and not catalog["apple_artist_url"]:
-                missing.append(f"{track.title}: profilo artista Apple Music")
+                need(
+                    "track",
+                    f"{track.title}: profilo artista Apple Music",
+                    "apple_artist_url",
+                    track.title,
+                )
         if not any(c["role"] in ("songwriter", "composer") for c in catalog["credits"]):
-            missing.append(f"{track.title}: autore/compositore")
+            need(
+                "credits", f"{track.title}: autore/compositore", "songwriter", track.title
+            )
         if any(s.lower() in ("apple music", "itunes") for s in data["stores"]):
             for role in ("performer", "producer"):
                 if not any(c["role"] == role for c in catalog["credits"]):
-                    missing.append(
+                    need(
+                        "credits",
                         translate_format(
                             "{title} — Add the {role} credit in Rights for Apple/iTunes.",
                             {"title": track.title, "role": translate(role.capitalize())},
-                        )
+                        ),
+                        role,
+                        track.title,
                     )
         master = latest(session, track.id, "master")
         if not archive.available(master):
-            missing.append(f"{track.title}: master audio")
+            need("master", f"{track.title}: master audio", "master", track.title)
         else:
             assert master
             total_duration += master.technical["duration"]
             if master.size_bytes > 1024**3:
-                missing.append(f"{track.title}: master oltre 1 GB")
+                need(
+                    "master",
+                    f"{track.title}: master oltre 1 GB",
+                    "master_size",
+                    track.title,
+                )
             files.append(
                 file_entry(
                     master,
@@ -395,9 +449,15 @@ def snapshot(session: Session, release: Release) -> dict:
             }
         )
     if total_duration >= 36000:
-        missing.append("Release: durata complessiva deve essere sotto 10 ore")
+        need(
+            "release", "Release: durata complessiva deve essere sotto 10 ore", "duration"
+        )
     if release.kind == "album" and links and total_duration / len(links) < 60:
-        missing.append("Album: durata media delle tracce almeno 60 secondi")
+        need(
+            "release",
+            "Album: durata media delle tracce almeno 60 secondi",
+            "average_duration",
+        )
     return {
         "profile": PROFILE,
         "release": {
@@ -413,7 +473,7 @@ def snapshot(session: Session, release: Release) -> dict:
         "missing_materials": materials,
         "delivery_ready": not missing,
         "materials_ready": not missing and not materials,
-    }
+    }, checks
 
 
 def extension(media: TrackMedia) -> str:
@@ -536,7 +596,7 @@ def export_zip(session: Session, package: DistributionPackage):
         raise archive.ArchiveError("Approvare prima l'anteprima.")
     check_files(session, package)
     required_bytes = sum(e["bytes"] for e in package.manifest["files"])
-    if shutil.disk_usage(vault.staging_root()).free < required_bytes + 100 * 1024 ** 2:
+    if shutil.disk_usage(vault.staging_root()).free < required_bytes + 100 * 1024**2:
         raise archive.ArchiveError("Spazio temporaneo insufficiente per il pacchetto.")
     out = tempfile.TemporaryFile(dir=vault.staging_root())  # noqa: SIM115 - response owns file
     try:
@@ -708,6 +768,7 @@ def confirm_id(
         for i in same_kind
         if i.track_id == row.track_id and i.release_id == row.release_id
     ]
+
     def same_value(candidate: CatalogIdentifier) -> bool:
         if row.kind.startswith("spotify_"):
             left = spotify.extract_ref(candidate.value)

@@ -650,13 +650,6 @@ a.row-next:hover { color: var(--brand); }
 .artist-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
 .artist-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-0); }
 .artist-row-name { font-weight: 650; font-size: 1rem; flex: 1 1 12rem; min-width: 0; }
-.artist-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
-.artist-facts dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.artist-facts dd { margin: .2rem 0 0; }
-.artist-links { list-style: none; margin: .4rem 0 1rem; padding: 0; display: grid; gap: .4rem; }
-.artist-links li { display: flex; gap: .8rem; flex-wrap: wrap; align-items: baseline; }
-.artist-links li span { color: var(--muted); font-size: .8rem; flex: 0 0 8rem; }
-.artist-links li a { overflow-wrap: anywhere; min-width: 0; }
 .playlist-host { position: relative; display: inline-flex; }
 .modal-open { overflow: hidden; }
 .playlist-modal {
@@ -699,6 +692,80 @@ a.row-next:hover { color: var(--brand); }
 .preset-name input { min-height: 44px; }
 
 .job-row { padding: 10px 0; border-bottom: 1px solid var(--border-soft); }
+/* A failed job, next to the button that starts it again (SIP-0097):
+   the shared danger alert, with the worker's text as technical data. */
+.job-failure { margin: 0 0 14px; }
+.job-failure p { margin: 0; }
+.job-failure p + p { margin-top: 4px; }
+.job-failure-error { font: .82rem/1.45 var(--font-mono); overflow-wrap: anywhere; }
+.job-failure-hint { color: rgba(255, 180, 184, .78); font-size: .86rem; }
+/* Which master a material came from (SIP-0098). Amber when that master is
+   no longer the active one: the material needs making again. */
+.origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 8px 0 0; color: var(--muted); font-size: .86rem; }
+.origin strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.origin-meta { font: .78rem var(--font-mono); font-variant-numeric: tabular-nums; }
+.origin-stale { padding: 10px 12px; border: 1px solid rgba(245, 158, 11, .45); border-radius: var(--radius-sm); background: rgba(245, 158, 11, .1); color: #f5d9a8; }
+.origin-stale .origin-meta { color: #f5d9a8; }
+.origin-warning { flex-basis: 100%; color: #fde7c2; font-weight: 600; }
+/* Registry records: facts as rows like the lists, one-column forms and a
+   separate place to delete (SIP-0100). */
+.record { display: grid; gap: 28px; max-width: 760px; }
+.record[hidden] { display: none; }
+.record-facts { margin: 0; border-top: 1px solid var(--border-soft); }
+.record-facts > div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 4px 20px; align-items: baseline; min-height: 52px; padding: 14px 10px; border-bottom: 1px solid var(--border-soft); }
+.record-facts dt { color: var(--muted); font-size: .86rem; }
+.record-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.record-facts a { color: var(--brand); text-underline-offset: 3px; }
+.record-note { max-width: 65ch; white-space: pre-line; }
+.record-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.record-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: .86rem; }
+.record-danger { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 18px; border: 1px solid rgba(239, 68, 68, .28); border-radius: var(--radius-md); }
+.record-danger p { margin: 2px 0 0; color: var(--muted); font-size: .86rem; }
+.button-danger { color: #ffb4b8; border-color: rgba(239, 68, 68, .5); }
+.button-danger:hover:not(:disabled) { background: rgba(239, 68, 68, .12); }
+.record-form { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 640px; }
+.record-form > label, .record-group label { font-weight: 600; font-size: .92rem; }
+.record-form input, .record-form select, .record-form textarea { min-height: 44px; font-weight: 400; }
+.record-optional { color: var(--muted); font-weight: 400; }
+.record-hint { flex-basis: 100%; margin: 0 0 2px; color: var(--muted); font-size: .86rem; }
+.record-choices, .record-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.record-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.record-choices legend, .record-group legend { margin-bottom: 8px; padding: 0; font-weight: 600; font-size: .92rem; }
+.record-group { display: grid; gap: 14px; }
+.record-form label.check { min-height: 44px; padding: 8px 14px; border: 1px solid var(--border-strong); border-radius: 999px; font-weight: 500; cursor: pointer; }
+.record-form label.check:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.record-form label.check:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.record-actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px; }
+@media (max-width: 620px) {
+  .record-facts > div { grid-template-columns: minmax(0, 1fr); padding: 12px 4px; }
+  .record-actions .button { flex: 1 1 140px; }
+}
+/* What each channel needs from the images (SIP-0101): rows like the lists,
+   thumbnail, requirement, state and the way to fix it. */
+.image-channels, .check-block { margin: 0 0 28px; }
+.image-channels h2, .check-block h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.delivery-checks { margin: 12px 0 16px; }
+[data-check-state="missing"] .check-note { color: #ffb4b8; }
+.check-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border-soft); }
+.check-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 16px; padding: 12px 6px; border-bottom: 1px solid var(--border-soft); }
+.check-thumb { display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
+.check-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.check-thumb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.check-main { display: grid; gap: 2px; min-width: 0; }
+.check-req { color: var(--muted); font-size: .86rem; }
+.check-detail { font: .78rem var(--font-mono); font-variant-numeric: tabular-nums; }
+.check-note { color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
+[data-check-state="unfit"] .check-note { color: #ffb4b8; }
+[data-check-state="check"] .check-note { color: #f5d9a8; }
+@media (max-width: 620px) {
+  .check-row { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .check-thumb { width: 44px; height: 44px; }
+  .check-row .button { grid-column: 2 / -1; justify-self: start; }
+  .check-action-gap { display: none; }
+}
+/* Format, size, duration and expiry of a video (SIP-0099). */
+.media-spec { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 8px 0 0; color: var(--muted); font-size: .86rem; }
+.media-spec-format { color: var(--text); font: .78rem var(--font-mono); font-variant-numeric: tabular-nums; }
 .stem-progress { position: relative; height: 22px; overflow: hidden; background: var(--surface-0); border: 1px solid var(--border-soft); border-radius: 999px; }
 .stem-progress span { display: block; width: var(--progress); height: 100%; background: linear-gradient(90deg, var(--brand-strong), var(--cyan)); transition: width 300ms ease; }
 .stem-progress strong { position: absolute; inset: 0; display: grid; place-items: center; color: white; font: 700 .7rem var(--font-mono); text-shadow: 0 1px 3px #000; }

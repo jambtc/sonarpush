@@ -8,6 +8,7 @@
 {% with menu_current=role, menu_page=false %}{% include "_list_menu.html" %}{% endwith %}
 <div id="party-workspace" class="artist-workspace registry-page" data-kind="{{ kind }}">
   <div id="party-message" role="status" aria-live="polite"></div>
+  {% set record = {'name': party.name, 'usage': party.usage, 'attr': 'data-delete-party', 'id': party.id, 'after': '/anagrafiche/' ~ kind} %}
   <div class="catalog-head">
     <div>
       <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/anagrafiche/{{ kind }}">{{ title }}</a><span aria-hidden="true">›</span></nav>
@@ -17,21 +18,20 @@
     <button type="button" class="button button-primary" data-party-edit>{{ translate('Edit') }}</button>
   </div>
 
-  <section class="panel artist-read" data-party-read>
-    <dl class="artist-facts">
-      <div><dt>Nome</dt><dd>{{ party.name }}</dd></div>
-      <div><dt>Ruoli</dt><dd>{% for key in party.roles %}{{ roles[key][1] }}{% if not loop.last %} · {% endif %}{% else %}<span class="muted">nessuno</span>{% endfor %}</dd></div>
-      <div><dt>Brani</dt><dd>{{ party.usage }}</dd></div>
+  {#- Read as rows like the lists, without repeating the title (SIP-0100). -#}
+  <section class="record" data-party-read aria-label="{{ translate('Details') }}">
+    <dl class="record-facts">
+      <div><dt>{{ translate('Roles') }}</dt><dd>{% if party.roles %}<span class="record-chips">{% for key in party.roles %}<span class="record-chip">{{ roles[key][1] }}</span>{% endfor %}</span>{% else %}<span class="muted">{{ translate('None yet') }}</span>{% endif %}</dd></div>
+      <div><dt>{{ translate('Website') }}</dt><dd>{% if party.website %}<a href="{{ party.website }}" rel="noopener noreferrer" target="_blank">{{ party.website }}</a>{% else %}<span class="muted">{{ translate('Not set') }}</span>{% endif %}</dd></div>
+      <div><dt>{{ translate('Internal notes') }}</dt><dd class="record-note">{% if party.notes %}{{ party.notes }}{% else %}<span class="muted">{{ translate('None') }}</span>{% endif %}</dd></div>
     </dl>
-    {% if party.website %}<h3>Sito</h3><p><a href="{{ party.website }}" rel="noopener noreferrer" target="_blank">{{ party.website }}</a></p>{% endif %}
-    {% if party.notes %}<h3>Note interne</h3><p>{{ party.notes }}</p>{% endif %}
-    <div class="inline"><button type="button" class="button button-ghost" data-delete-party="{{ party.id }}" data-after="/anagrafiche/{{ kind }}" {{ 'disabled' if party.usage }}>Elimina</button>{% if party.usage %}<span class="sub">Usato da {{ party.usage }} bran{{ 'o' if party.usage == 1 else 'i' }}: non si elimina.</span>{% endif %}</div>
+    {% include "_record_delete.html" %}
   </section>
 
-  <section class="panel" data-party-editor hidden>
-    <form class="catalog-grid" data-party-form data-party-id="{{ party.id }}" data-after="/anagrafiche/{{ kind }}/{{ party.id }}">
+  <section class="record" data-party-editor hidden aria-label="{{ translate('Edit') }}">
+    <form class="catalog-grid record-form" data-party-form data-party-id="{{ party.id }}" data-after="/anagrafiche/{{ kind }}/{{ party.id }}">
       {% include "_party_fields.html" %}
-      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Salva</button><button type="button" class="button button-ghost" data-party-cancel>Annulla</button></div>
+      <div class="record-actions"><button type="submit" class="button button-primary">{{ translate('Save') }}</button><button type="button" class="button button-ghost" data-party-cancel>{{ translate('Cancel') }}</button></div>
     </form>
   </section>
 </div>
