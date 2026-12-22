@@ -11,8 +11,10 @@ import hashlib
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
+
+from app.web import templates
 
 router = APIRouter(tags=["pwa"])
 
@@ -56,6 +58,22 @@ def service_worker() -> Response:
         source,
         media_type="text/javascript",
         headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
+@router.get("/scaricati", response_class=HTMLResponse, include_in_schema=False)
+def saved_tracks(request: Request) -> HTMLResponse:
+    """Tracks saved on this phone (SIP-0095).
+
+    The page reads only the phone's own storage and asks the server for
+    nothing, so it needs no login and the service worker can keep it for
+    use without network.
+    """
+    return templates.TemplateResponse(
+        request=request,
+        name="saved.html",
+        context={},
+        headers={"Cache-Control": "no-cache"},
     )
 
 

@@ -21,9 +21,37 @@ const OFFLINE = `
   p { color:#9aa3b2; max-width:28rem; }
 </style></head><body><div>
 <h1>Serve la connessione</h1>
-<p>sonarpush lavora sui file del tuo archivio, che stanno sul server: senza
-rete non c'è nessun brano da mostrare. Riprova quando torni in linea.</p>
+<p>sonarpush lavora sui file del tuo archivio, che stanno sul server.
+Riprova quando torni in linea.</p>
+<p><a href="/scaricati" style="color:#a5b4fc">Ascolta i brani salvati sul telefono</a></p>
 </div></body></html>`;
+
+// La pagina dei brani salvati (SIP-0095) si apre anche senza rete: il worker
+// la conserva con i file che usa, a ogni rilascio.
+const SAVED_PAGE = '/scaricati';
+
+function pageAssets(html) {
+  const found = new Set();
+  // Senza frammento ne' query: icons.svg#play e icons.svg#music sono un file.
+  for (const match of html.matchAll(/(?:href|src)="(\/(?:static\/[^"?#]+|manifest\.webmanifest))[^"]*"/g)) {
+    found.add(match[1]);
+  }
+  return [...found];
+}
+
+async function keepSavedPage(response) {
+  const cache = await caches.open(VERSION);
+  const html = await response.clone().text();
+  await cache.put(SAVED_PAGE, response);
+  await Promise.all(pageAssets(html).map(asset => cache.add(asset).catch(() => {})));
+}
+
+function offlinePage() {
+  return new Response(OFFLINE, {
+    status: 503,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+}
 
 // I brani salvati sul telefono (SIP-0094) stanno in un loro contenitore,
 // riempito dalla pagina e mai svuotato dai rilasci.
@@ -84,7 +112,13 @@ function cacheable(url) {
 
 // Niente skipWaiting automatico: il momento dell'aggiornamento lo sceglie
 // l'autore dalla striscia di avviso (SIP-0062).
-self.addEventListener('install', () => {});
+self.addEventListener('install', event => {
+  event.waitUntil(
+    fetch(SAVED_PAGE, { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => (response.ok ? keepSavedPage(response) : null))
+      .catch(() => {}),
+  );
+});
 
 self.addEventListener('message', event => {
   // Fa una cosa sola: un messaggio diverso viene ignorato.
@@ -132,14 +166,30 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // La pagina dei brani salvati: dalla rete quando c'e', aggiornando la copia;
+  // senza rete, la copia conservata.
+  if (request.mode === 'navigate' && url.pathname === SAVED_PAGE) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) event.waitUntil(keepSavedPage(response.clone()).catch(() => {}));
+        return response;
+      } catch {
+        return (await caches.match(SAVED_PAGE)) || offlinePage();
+      }
+    })());
+    return;
+  }
+
+  // I file statici che la pagina dei salvati usa, quando la rete manca.
+  if (url.pathname.startsWith('/static/') || url.pathname === '/manifest.webmanifest') {
+    event.respondWith(fetch(request).catch(async () => (await caches.match(request)) || Response.error()));
+    return;
+  }
+
   // Tutto il resto passa dalla rete. Se manca e si stava chiedendo una
   // pagina, si dice cosa succede invece di mostrare l'errore del browser.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(() => new Response(OFFLINE, {
-        status: 503,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      })),
-    );
+    event.respondWith(fetch(request).catch(() => offlinePage()));
   }
 });

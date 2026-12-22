@@ -1,0 +1,42 @@
+{% set vite = vite_entry('frontend/main.js') %}
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ translate('Downloads') }} · sonarpush</title>
+  {% for href in vite.css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+  {% include "_pwa_head.html" %}
+</head>
+{# Tracks saved on this phone (SIP-0095). Nothing here comes from the server:
+   the rows are built from the phone's storage, so the page works offline. #}
+<body class="app-body saved-page">
+  <header class="saved-bar">
+    <a class="brand" href="/"><span class="brand-mark"><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg></span><span><strong>sonar</strong><b>push</b></span></a>
+    <a class="app-back" href="/"><svg aria-hidden="true"><use href="/static/icons.svg#chevron-left"></use></svg>{{ translate('Tracks') }}</a>
+  </header>
+  <main id="saved-tracks" class="saved-shell" tabindex="-1"
+    data-label-listen="{{ translate('Listen: {title}') }}" data-label-pause="{{ translate('Pause: {title}') }}"
+    data-label-remove="{{ translate('Remove {title} from this phone') }}" data-label-no-artist="{{ translate('Artist to be set') }}"
+    data-label-one="{{ translate('1 track saved on this phone') }}" data-label-many="{{ translate('{count} tracks saved on this phone') }}">
+    <div class="catalog-head">
+      <div><h1>{{ translate('Downloads') }}</h1>
+      <p class="catalog-summary" data-saved-summary>{{ translate('Tracks saved on this phone play without network.') }}</p></div>
+    </div>
+    <p class="notice" data-saved-unsupported hidden>{{ translate('This browser cannot keep tracks on the phone.') }}</p>
+    <section class="empty-stage" data-saved-empty hidden><h2>{{ translate('No tracks saved yet') }}</h2><p>{{ translate('Use the arrow next to a track to save it on this phone.') }}</p></section>
+    <ol class="track-rows saved-rows" data-track-rows aria-label="{{ translate('Downloads') }}"></ol>
+    <aside class="collection-player list-player" data-list-player hidden aria-label="{{ translate('Player') }}"><span class="list-player-now"><small>{{ translate('Now playing') }}</small><strong data-list-player-title></strong><span data-list-player-artist></span></span>
+      <div class="queue-controls">
+        <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
+        <audio controls preload="none" data-list-player-audio></audio>
+        <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
+        {% include "_repeat_button.html" %}
+      </div>
+      <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
+    </aside>
+  </main>
+  <script src="/static/pwa.js" defer></script>
+  {% if vite.available %}<script type="module" src="{{ vite.file }}"></script>{% endif %}
+</body>
+</html>
