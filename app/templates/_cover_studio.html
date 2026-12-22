@@ -10,18 +10,18 @@
 {% set channel_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-draft', translate('Missing')), 'unfit': ('state-failed', translate('Not suitable')), 'check': ('state-running', translate('To check')), 'skipped': ('state-closed', translate('Skipped'))} %}
 <div class="image-channels" role="region" aria-labelledby="image-channels-title">
 <h2 id="image-channels-title">{{ translate('What each channel needs') }}</h2>
-<ol class="channel-rows">
+<ol class="check-rows">
 {% for row in info.image_channels %}{% set state = channel_states[row.state] %}
-<li class="channel-row" data-channel="{{ row.key }}" data-channel-state="{{ row.state }}">
-  <span class="channel-thumb">{% if row.thumb_id %}<img src="/api/catalog/media/{{ row.thumb_id }}/thumbnail" alt="" width="56" height="56" loading="lazy">{% else %}<svg aria-hidden="true"><use href="/static/icons.svg#{{ 'video' if row.key == 'canvas' else 'image' }}"></use></svg>{% endif %}</span>
-  <div class="channel-main">
+<li class="check-row" data-channel="{{ row.key }}" data-check-state="{{ row.state }}">
+  <span class="check-thumb">{% if row.thumb_id %}<img src="/api/catalog/media/{{ row.thumb_id }}/thumbnail" alt="" width="56" height="56" loading="lazy">{% else %}<svg aria-hidden="true"><use href="/static/icons.svg#{{ 'video' if row.key == 'canvas' else 'image' }}"></use></svg>{% endif %}</span>
+  <div class="check-main">
     <strong>{{ translate(row.name) }}</strong>
-    <span class="channel-req">{{ translate(row.requirement) }}</span>
-    {% if row.detail or row.count %}<span class="channel-detail">{% if row.key == 'visuals' %}{{ translate('1 file available') if row.count == 1 else translate_format('{count} files available', {'count': row.count}) }}{% else %}{{ row.detail }}{% endif %}</span>{% endif %}
-    {% if row.note == 'below_recommended' %}<span class="channel-note">{{ translate('Accepted, but 3000 px is recommended.') }}</span>{% elif row.state == 'skipped' %}<span class="channel-note">{{ translate_format('Delivered without Canvas: {reason}', {'reason': row.note}) }}</span>{% elif row.note %}<span class="channel-note">{{ row.note }}</span>{% endif %}
+    <span class="check-req">{{ translate(row.requirement) }}</span>
+    {% if row.detail or row.count %}<span class="check-detail">{% if row.key == 'visuals' %}{{ translate('1 file available') if row.count == 1 else translate_format('{count} files available', {'count': row.count}) }}{% else %}{{ row.detail }}{% endif %}</span>{% endif %}
+    {% if row.note == 'below_recommended' %}<span class="check-note">{{ translate('Accepted, but 3000 px is recommended.') }}</span>{% elif row.state == 'skipped' %}<span class="check-note">{{ translate_format('Delivered without Canvas: {reason}', {'reason': row.note}) }}</span>{% elif row.note %}<span class="check-note">{{ row.note }}</span>{% endif %}
   </div>
   <span class="state {{ state[0] }}">{{ state[1] }}</span>
-  {% if row.state != 'ready' %}<button type="button" class="button button-ghost" data-goto-tab="{{ row.target }}">{{ translate(row.action) }}</button>{% else %}<span class="channel-action-gap" aria-hidden="true"></span>{% endif %}
+  {% if row.state != 'ready' %}<button type="button" class="button button-ghost" data-goto-tab="{{ row.target }}">{{ translate(row.action) }}</button>{% else %}<span class="check-action-gap" aria-hidden="true"></span>{% endif %}
 </li>
 {% endfor %}
 </ol>

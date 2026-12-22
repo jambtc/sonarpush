@@ -55,6 +55,7 @@ from app.services import (
     business_parties,
     canvas_adapt,
     cover_adapt,
+    delivery_checks,
     derivative_origin,
     eq_mastering,
     image_channels,
@@ -62,6 +63,7 @@ from app.services import (
     mastering,
     mp3_export,
     music_analysis,
+    promo_checks,
     promo_video,
     spectral,
     spotify,
@@ -507,11 +509,16 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
             "state": release.state,
             "source": release.state_source,
             "data": release.data,
-            "validation": d.snapshot(session, release),
+            "validation": validation,
+            # The same missing items, grouped by where they are fixed (SIP-0102).
+            "checks": delivery_checks.rows(validation, checks),
         }
         for release in releases
+        for validation, checks in (d.snapshot_with_checks(session, release),)
     ]
     catalog_state = d.Catalog(**track.catalog)
+    image_rows = image_channels.rows(media, catalog_state.canvas_skip_reason)
+    publish_kit = publish_material(session, track)
     brano_ready = all(
         (
             track.title,
@@ -730,7 +737,9 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         "codes": codes_for(session, track, release_items),
         "jobs": job_rows,
         # What each channel needs from the images, side by side (SIP-0101).
-        "image_channels": image_channels.rows(media, catalog_state.canvas_skip_reason),
+        "image_channels": image_rows,
+        # What a post needs before publishing it by hand (SIP-0103).
+        "promo_checks": promo_checks.rows(publish_kit, media, image_rows),
         # Which master each material came from, and if it is still active
         # (SIP-0098).
         "master_origins": derivative_origin.masters(media),
@@ -751,7 +760,7 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         }
         if selected and archive.available(selected)
         else None,
-        "publish_material": publish_material(session, track),
+        "publish_material": publish_kit,
         "documents": documents,
         "scores": scores,
         "deposit_check": _deposit_check(track),

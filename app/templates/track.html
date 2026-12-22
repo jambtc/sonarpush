@@ -840,7 +840,23 @@
 <article class="release-card">
 <h4>{{ r.title }} <span class="state state-{{ r.state }}">{{ status_labels.get(r.state, r.state) }}</span></h4>
 <p class="sub">Consegna: {{ 'pronta' if approved else 'da completare' }} · Dati e file: {{ 'completi' if r.validation.delivery_ready else 'da completare' }} · Materiali complessivi: {{ 'pronti' if r.validation.materials_ready else 'da completare' }}</p>
-{% for item in r.validation.missing_delivery + r.validation.missing_materials %}<p class="error">{{ item }}</p>{% endfor %}
+{#- What the package needs, grouped by where it is fixed (SIP-0102). -#}
+{% set check_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-failed', translate('Missing')), 'optional': ('state-draft', translate('Optional')), 'check': ('state-running', translate('To check'))} %}
+<ol class="check-rows delivery-checks" aria-label="{{ translate_format('Delivery checklist: {title}', {'title': r.title}) }}">
+{% for row in r.checks %}{% set state = check_states[row.state] %}
+<li class="check-row" data-check="{{ row.key }}" data-check-state="{{ row.state }}">
+  <span class="check-thumb"><svg aria-hidden="true"><use href="/static/icons.svg#{{ row.icon }}"></use></svg></span>
+  <div class="check-main">
+    <strong>{{ translate(row.name) }}</strong>
+    <span class="check-req">{{ translate(row.requirement) }}</span>
+    {% if row.missing %}<span class="check-note">{{ translate('Missing:') }} {% for item in row.missing %}{% if item.title %}{{ item.title }} — {% endif %}{{ translate(item.item) }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
+    {% if row.key == 'codes' and row.state != 'ready' %}<span class="check-note">{{ translate('UPC') }}: {{ translate('present') if row.has_upc else translate('not yet') }} · ISRC: {{ translate('present') if row.has_isrc else translate('not yet') }}</span>{% endif %}
+  </div>
+  <span class="state {{ state[0] }}">{{ state[1] }}</span>
+  {% if row.state != 'ready' %}{% if row.key == 'release' %}<button type="button" class="button button-ghost" data-edit-release="{{ r.id }}">{{ translate(row.action) }}</button>{% else %}<button type="button" class="button button-ghost" data-goto-tab="{{ row.target }}">{{ translate(row.action) }}</button>{% endif %}{% else %}<span class="check-action-gap" aria-hidden="true"></span>{% endif %}
+</li>
+{% endfor %}
+</ol>
 <div class="release-actions">
 <button type="button" class="ghost" data-edit-release="{{ r.id }}">Modifica release</button>{% if r.id not in prepared_release_ids %}<button type="button" data-preview="{{ r.id }}" {{ 'disabled' if not r.validation.delivery_ready }}>Prepara pacchetto</button>{% else %}{{ advance('release-review', 'Rivedi pacchetto') }}{% endif %}</div>
 </article>
@@ -981,7 +997,27 @@
 <footer>{{ advance('promozione', 'Apri Promozione') }}</footer></aside>
 </section>
 
-<section id="promozione" class="panel dossier-panel" role="tabpanel"><article id="promotion-kit"><h2>Prepara il post</h2>
+<section id="promozione" class="panel dossier-panel" role="tabpanel"><article id="promotion-kit">
+{#- What the post needs before publishing it by hand (SIP-0103). -#}
+{% set promo_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-failed', translate('Missing')), 'optional': ('state-draft', translate('Optional')), 'check': ('state-running', translate('To check'))} %}
+<div class="check-block" role="region" aria-labelledby="promo-checks-title">
+<h2 id="promo-checks-title">{{ translate('Before publishing') }}</h2>
+<ol class="check-rows promo-checks">
+{% for row in info.promo_checks %}{% set state = promo_states[row.state] %}
+<li class="check-row" data-check="{{ row.key }}" data-check-state="{{ row.state }}">
+  <span class="check-thumb"><svg aria-hidden="true"><use href="/static/icons.svg#{{ row.icon }}"></use></svg></span>
+  <div class="check-main">
+    <strong>{{ translate(row.name) }}</strong>
+    <span class="check-req">{{ translate(row.requirement) }}</span>
+    {% if row.note == 'expiring' %}<span class="check-note">{{ translate_format('The last one goes away at {when}: download it now.', {'when': row.when|local_time}) }}</span>{% elif row.key == 'video' and row.when %}<span class="check-note">{{ translate_format('Available until {when}', {'when': row.when|local_time}) }}</span>{% endif %}
+  </div>
+  <span class="state {{ state[0] }}">{{ state[1] }}</span>
+  {% if row.state != 'ready' %}<button type="button" class="button button-ghost" data-goto-tab="{{ row.target }}">{{ translate(row.action) }}</button>{% else %}<span class="check-action-gap" aria-hidden="true"></span>{% endif %}
+</li>
+{% endfor %}
+</ol>
+</div>
+<h2>Prepara il post</h2>
 {% set kit = info.publish_material %}
 {% set content_jobs = info.jobs|selectattr('kind', 'equalto', 'copy')|list %}{% set content_job = content_jobs[0] if content_jobs else none %}{% set content_busy = content_job and content_job.state in ['queued','running','cancel_requested'] %}
 <div class="publish-block" data-publish-block>
@@ -997,7 +1033,7 @@
 <div class="stem-progress" role="progressbar" aria-label="Avanzamento della scrittura" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ content_job.progress if content_job.progress is not none else 0 }}"><span data-content-progress-bar style="--progress: {{ content_job.progress if content_job.progress is not none else 0 }}%"></span><strong data-content-progress>{{ content_job.progress if content_job.progress is not none else 0 }}%</strong></div>
 <p class="sub"><span data-content-phase>{{ content_job.phase }}</span></p>
 {% elif content_job and content_job.error %}<p class="sub"><span class="error">{{ content_job.error }}</span></p>{% endif %}
-<label class="publish-text">{{ translate('Post text') }}
+<label class="publish-text" id="promotion-text">{{ translate('Post text') }}
 <textarea rows="9" maxlength="10000" data-publish-text placeholder="Racconta la storia del brano…">{{ kit.text if kit.has_text else '' }}</textarea></label>
 {% if kit.link %}<p class="publish-link"><span>{{ translate('Published link') }}</span><span class="mono">{{ kit.link }}</span></p>
 {% else %}<button type="button" class="btn-link" data-goto-tab="identificativi">{{ translate('Add a public link') }} →</button>{% endif %}
