@@ -1053,6 +1053,29 @@ def collections_page(
     )
 
 
+@router.get("/raccolte/{collection_id}/modifica", response_class=HTMLResponse)
+def collection_edit_page(
+    collection_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    """Renaming, ordering and deleting live here, away from listening."""
+    collection = session.get(TrackCollection, collection_id)
+    if collection is None:
+        raise HTTPException(404, "Playlist inesistente.")
+    return templates.TemplateResponse(
+        request=request,
+        name="collection_edit.html",
+        context={
+            "user": user,
+            "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
+            "collection": track_collections.payload(session, collection),
+        },
+    )
+
+
 @router.get("/api/catalog/tracks/{track_id}")
 def track_detail(
     track_id: int,

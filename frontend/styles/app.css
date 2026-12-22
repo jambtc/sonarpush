@@ -607,6 +607,18 @@ a.row-next:hover { color: var(--brand); }
 .queue-title { display: grid; gap: 3px; min-width: 0; color: var(--text); text-decoration: none; }
 .queue-title small, .no-track-audio { color: #b4bdce; font-size: 13px; overflow-wrap: anywhere; }
 .queue-title:hover strong { text-decoration: underline; }
+/* Listen on the list, edit on its own page (SIP-0091). */
+.collection-play, .collection-more { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #514d8b; border-radius: 50%; color: #dad7ff; background: #272847; }
+.collection-more { border-color: #343d51; border-radius: 10px; color: #bbc4d7; background: transparent; }
+.collection-play svg, .collection-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.collection-play svg { fill: currentColor; stroke-width: 0; }
+.collection-play:hover { color: white; background: #594acf; }
+.collection-more:hover { color: var(--text); border-color: #5a6680; }
+.collection-edit-queue li { grid-template-columns: 28px minmax(0,1fr) auto; }
+.collection-edit-queue .queue-title:hover strong { text-decoration: none; }
+.queue-position { color: var(--muted); font-family: var(--font-mono); font-size: .86rem; text-align: right; }
+.collection-danger h2 { margin-top: 0; }
+.collection-danger .danger { color: #ffb0ac; border-color: #7a3b3b; }
 /* Un profilo per riga, senza moduli (SIP-0053). */
 .artist-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
 .artist-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-0); }

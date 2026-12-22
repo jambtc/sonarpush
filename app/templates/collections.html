@@ -3,8 +3,8 @@
 {% block body_class %}page-collections{% endblock %}
 {% block page_header %}{% endblock %}
 
-{% macro queue(items, editable=false, collection_id=none, revision=0) %}
-<ol class="collection-queue" data-play-queue{% if editable %} data-collection-id="{{ collection_id }}" data-revision="{{ revision }}"{% endif %}>
+{% macro queue(items) %}
+<ol class="collection-queue" data-play-queue>
 {% for item in items %}
 <li data-track-id="{{ item.id }}">
   {% if item.audio_url %}
@@ -14,13 +14,6 @@
   </button>
   {% else %}<span class="no-track-audio">Nessun audio</span>{% endif %}
   <a class="queue-title" href="/brani/{{ item.id }}"><strong>{{ item.title }}</strong><small>{{ item.artist or 'Artista da indicare' }}</small></a>
-  <div class="queue-edit">
-    {% if editable %}
-    <button type="button" data-move="up" {% if loop.first %}disabled{% endif %} aria-label="Sposta {{ item.title }} su">↑</button>
-    <button type="button" data-move="down" {% if loop.last %}disabled{% endif %} aria-label="Sposta {{ item.title }} giù">↓</button>
-    <button type="button" data-remove-track title="Togli dalla raccolta" aria-label="Togli {{ item.title }} dalla raccolta">×</button>
-    {% endif %}
-  </div>
 </li>
 {% else %}<li class="empty"><a href="/">{{ translate('Add tracks') }} →</a></li>{% endfor %}
 </ol>
@@ -45,12 +38,11 @@
           {# Il triangolo apre la riga: chiusa dice cosa e', aperta dice cosa contiene. #}
           <button type="button" class="collection-toggle" data-collection-toggle="{{ collection.id }}" aria-expanded="false" aria-controls="collection-{{ collection.id }}"><span class="collection-caret" aria-hidden="true">▶</span><strong>{{ collection.title }}</strong>
           <span class="queue-count">{{ collection.tracks|length }} bran{{ 'o' if collection.tracks|length == 1 else 'i' }}</span></button>
-          <button type="button" class="queue-delete" data-delete="{{ collection.id }}" title="{{ translate('Delete') }}" aria-label="{{ translate_format('Delete playlist {title}', {'title': collection.title}) }}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
-          </button>
+          {% if collection.tracks|selectattr('audio_url')|list %}<button type="button" class="collection-play" data-collection-play="{{ collection.id }}" aria-label="{{ translate_format('Play playlist {title}', {'title': collection.title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>{% endif %}
+          <a class="collection-more" href="/raccolte/{{ collection.id }}/modifica" title="{{ translate('Edit') }}" aria-label="{{ translate_format('Edit playlist {title}', {'title': collection.title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#more"></use></svg></a>
         </div>
         <div class="collection-row-body" id="collection-{{ collection.id }}" hidden>
-          {{ queue(collection.tracks, editable=true, collection_id=collection.id, revision=collection.revision) }}
+          {{ queue(collection.tracks) }}
         </div>
       </li>
       {% endfor %}

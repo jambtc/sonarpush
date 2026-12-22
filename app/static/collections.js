@@ -1,7 +1,8 @@
 /* Raccolte: un elenco che si apre una riga alla volta (SIP-0057).
  *
- * I brani si aggiungono da dove li si vede (SIP-0052); qui si ascoltano, si
- * riordinano e si tolgono, che e' il posto dove si vede cosa si sta facendo.
+ * I brani si aggiungono da dove li si vede (SIP-0052). L'elenco si ascolta e
+ * basta; rinominare, riordinare, togliere ed eliminare stanno nella pagina
+ * di modifica di ogni playlist (SIP-0091).
  */
 (() => {
   const root = document.querySelector('#collections-workspace');
@@ -49,6 +50,17 @@
     wanted.scrollIntoView({ block: 'start' });
   }
 
+  // ▶ accanto al nome: apre la playlist e parte dal primo brano con l'audio.
+  root.querySelectorAll('[data-collection-play]').forEach(button => {
+    button.addEventListener('click', () => {
+      const id = button.dataset.collectionPlay;
+      const toggle = root.querySelector(`[data-collection-toggle="${id}"]`);
+      if (toggle && toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+      const first = document.querySelector(`#collection-${id} [data-play-url]:not([disabled])`);
+      if (first && first.getAttribute('aria-pressed') !== 'true') first.click();
+    });
+  });
+
   // ── creare ───────────────────────────────────────────────────────────
   const form = root.querySelector('[data-collection-form]');
   if (form) form.addEventListener('submit', async event => {
@@ -73,10 +85,10 @@
     return [...queue.querySelectorAll('li[data-track-id]')].map(li => Number(li.dataset.trackId));
   }
 
-  async function saveOrder(queue, ids) {
+  async function saveOrder(queue, ids, title = queue.dataset.title) {
     const id = queue.dataset.collectionId;
     const saved = await request(`/api/catalog/collections/${id}`, 'PUT', {
-      title: queue.closest('.collection-row').querySelector('strong').textContent,
+      title,
       description: '',
       cover_media_id: null,
       track_ids: ids,
@@ -85,7 +97,19 @@
     queue.dataset.revision = String(saved.revision ?? Number(queue.dataset.revision) + 1);
   }
 
-  root.querySelectorAll('[data-play-queue][data-collection-id]').forEach(queue => {
+  const rename = root.querySelector('[data-collection-rename]');
+  const editQueue = root.querySelector('[data-collection-id]');
+  if (rename && editQueue) rename.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = rename.querySelector('button');
+    button.disabled = true;
+    try {
+      await saveOrder(editQueue, orderOf(editQueue), String(new FormData(rename).get('title')).trim());
+      window.location.reload();
+    } catch (error) { show(error.message, true); button.disabled = false; }
+  });
+
+  root.querySelectorAll('ol[data-collection-id]').forEach(queue => {
     queue.querySelectorAll('[data-remove-track]').forEach(button => {
       button.addEventListener('click', async () => {
         const row = button.closest('li');
@@ -115,7 +139,7 @@
   root.querySelectorAll('[data-delete]').forEach(button => button.addEventListener('click', async () => {
     if (!await window.sonarpushConfirm('Eliminare questa raccolta? I brani restano nel catalogo.')) return;
     button.disabled = true;
-    try { await request(`/api/catalog/collections/${button.dataset.delete}`, 'DELETE'); window.location.reload(); }
+    try { await request(`/api/catalog/collections/${button.dataset.delete}`, 'DELETE'); window.location.href = '/raccolte'; }
     catch (error) { show(error.message, true); button.disabled = false; }
   }));
 })();

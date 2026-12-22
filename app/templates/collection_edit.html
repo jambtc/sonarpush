@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ translate_format('Edit playlist {title}', {'title': collection.title}) }} · sonarpush{% endblock %}
+{% block body_class %}page-collections{% endblock %}
+{% block page_header %}{% endblock %}
+
+{% block content %}
+<div class="list-shell">
+{% with menu_current='', menu_page=false %}{% include "_list_menu.html" %}{% endwith %}
+<div id="collections-workspace" class="collections-workspace registry-page" data-collection-edit>
+  <div id="collections-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div>
+      <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/raccolte">{{ translate('Playlists') }}</a><span aria-hidden="true">›</span><a href="/raccolte#collection-{{ collection.id }}">{{ collection.title }}</a><span aria-hidden="true">›</span></nav>
+      <h1>{{ translate('Edit playlist') }}</h1>
+    </div>
+  </div>
+  <section class="panel">
+    <form class="collection-form" data-collection-rename>
+      <label>{{ translate('Playlist name') }}<input name="title" required maxlength="255" autocomplete="off" value="{{ collection.title }}"></label>
+      <div class="inline"><button class="button button-primary">{{ translate('Save name') }}</button></div>
+    </form>
+  </section>
+  <section class="panel" aria-labelledby="collection-order-title">
+    <h2 id="collection-order-title">{{ translate('Track order') }}</h2>
+    <ol class="collection-queue collection-edit-queue" data-collection-id="{{ collection.id }}" data-revision="{{ collection.revision }}" data-title="{{ collection.title }}">
+    {% for item in collection.tracks %}
+    <li data-track-id="{{ item.id }}">
+      <span class="queue-position" aria-hidden="true">{{ loop.index }}</span>
+      <span class="queue-title"><strong>{{ item.title }}</strong><small>{{ item.artist or 'Artista da indicare' }}</small></span>
+      <div class="queue-edit">
+        <button type="button" data-move="up" {% if loop.first %}disabled{% endif %} aria-label="{{ translate_format('Move {title} up', {'title': item.title}) }}">↑</button>
+        <button type="button" data-move="down" {% if loop.last %}disabled{% endif %} aria-label="{{ translate_format('Move {title} down', {'title': item.title}) }}">↓</button>
+        <button type="button" data-remove-track title="{{ translate('Remove from the playlist') }}" aria-label="{{ translate_format('Remove {title} from the playlist', {'title': item.title}) }}">×</button>
+      </div>
+    </li>
+    {% else %}<li class="empty"><a href="/">{{ translate('Add tracks') }} →</a></li>{% endfor %}
+    </ol>
+  </section>
+  <section class="panel collection-danger">
+    <h2>{{ translate('Delete playlist') }}</h2>
+    <p class="sub">{{ translate('The tracks stay in the catalog.') }}</p>
+    <div class="inline"><button type="button" class="button button-ghost danger" data-delete="{{ collection.id }}">{{ translate_format('Delete playlist {title}', {'title': collection.title}) }}</button></div>
+  </section>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/collections.js" defer></script>{% endblock %}
