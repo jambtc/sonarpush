@@ -699,6 +699,24 @@ a.row-next:hover { color: var(--brand); }
 .preset-name input { min-height: 44px; }
 
 .job-row { padding: 10px 0; border-bottom: 1px solid var(--border-soft); }
+/* A failed job, next to the button that starts it again (SIP-0097):
+   the shared danger alert, with the worker's text as technical data. */
+.job-failure { margin: 0 0 14px; }
+.job-failure p { margin: 0; }
+.job-failure p + p { margin-top: 4px; }
+.job-failure-error { font: .82rem/1.45 var(--font-mono); overflow-wrap: anywhere; }
+.job-failure-hint { color: rgba(255, 180, 184, .78); font-size: .86rem; }
+/* Which master a material came from (SIP-0098). Amber when that master is
+   no longer the active one: the material needs making again. */
+.origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 8px 0 0; color: var(--muted); font-size: .86rem; }
+.origin strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.origin-meta { font: .78rem var(--font-mono); font-variant-numeric: tabular-nums; }
+.origin-stale { padding: 10px 12px; border: 1px solid rgba(245, 158, 11, .45); border-radius: var(--radius-sm); background: rgba(245, 158, 11, .1); color: #f5d9a8; }
+.origin-stale .origin-meta { color: #f5d9a8; }
+.origin-warning { flex-basis: 100%; color: #fde7c2; font-weight: 600; }
+/* Format, size, duration and expiry of a video (SIP-0099). */
+.media-spec { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 8px 0 0; color: var(--muted); font-size: .86rem; }
+.media-spec-format { color: var(--text); font: .78rem var(--font-mono); font-variant-numeric: tabular-nums; }
 .stem-progress { position: relative; height: 22px; overflow: hidden; background: var(--surface-0); border: 1px solid var(--border-soft); border-radius: 999px; }
 .stem-progress span { display: block; width: var(--progress); height: 100%; background: linear-gradient(90deg, var(--brand-strong), var(--cyan)); transition: width 300ms ease; }
 .stem-progress strong { position: absolute; inset: 0; display: grid; place-items: center; color: white; font: 700 .7rem var(--font-mono); text-shadow: 0 1px 3px #000; }

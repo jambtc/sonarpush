@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
+from app.services.derivative_origin import local_time
+
 _MANIFEST = Path("app/static/dist/.vite/manifest.json")
 
 
@@ -56,3 +58,4 @@ def translate_format(message: str, params: dict | None = None) -> str:
 
 templates.env.globals["translate"] = translate
 templates.env.globals["translate_format"] = translate_format
+templates.env.filters["local_time"] = local_time

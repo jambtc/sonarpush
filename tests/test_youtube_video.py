@@ -240,7 +240,7 @@ def test_worker_renders_full_track_over_two_minutes(
         archive.inspect(archive.media_path(output), "video")
     page = logged_client.get(f"/brani/{track.id}").text
     assert 'class="video-results landscape"' in page
-    assert 'aria-label="Scarica MP4 YouTube' in page
+    assert 'aria-label="Scarica Video YouTube (MP4) · v' in page
     link = f'class="video-download" href="/api/catalog/media/{output.id}/download"'
     assert link in page
     response = logged_client.get(f"/api/catalog/media/{output.id}/download")

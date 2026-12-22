@@ -55,6 +55,7 @@ from app.services import (
     business_parties,
     canvas_adapt,
     cover_adapt,
+    derivative_origin,
     eq_mastering,
     loudness,
     mastering,
@@ -69,6 +70,7 @@ from app.services import (
     store_links,
     track_collections,
     vault,
+    video_kinds,
     wav_container,
     waveform,
 )
@@ -156,6 +158,8 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         "focal_x": media.focal_x,
         "focal_y": media.focal_y,
         "sort_order": media.sort_order,
+        # Promotional, YouTube or Canvas, with format and expiry (SIP-0099).
+        "video_kind": video_kinds.describe(media),
     }
 
 
@@ -214,6 +218,8 @@ def publish_material(session: Session, track: Track) -> dict:
             "id": row.id,
             "role": row.role,
             "label": MATERIAL_LABELS.get(row.role, row.role.title()),
+            # Generated videos are named like in the Video tab (SIP-0099).
+            "video_name": (video_kinds.describe(row) or {}).get("name"),
             "filename": row.original_filename,
             "width": row.technical.get("width"),
             "height": row.technical.get("height"),
@@ -317,6 +323,7 @@ def _stem_runs(session: Session, track_id: int, media: list[dict]) -> list[dict]
             {
                 "id": job.id,
                 "source_media_id": job.source_media_id,
+                "created_at": job.created_at.isoformat() if job.created_at else None,
                 "quality": quality,
                 "backing_compatible": job.payload.get("amplitude_contract")
                 == "source-scale-v1",
@@ -721,6 +728,15 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         # I codici tutti insieme, come tabella di valori (SIP-0058).
         "codes": codes_for(session, track, release_items),
         "jobs": job_rows,
+        # Which master each material came from, and if it is still active
+        # (SIP-0098).
+        "master_origins": derivative_origin.masters(media),
+        # A failed job says so in its own section (SIP-0097).
+        "failures": {
+            "analysis": g.last_failure(job_rows, ("loudness",)),
+            "master": g.last_failure(job_rows, audio_chain.PRODUCING_KINDS),
+            "stems": g.last_failure(job_rows, ("stems",)),
+        },
         "capacity": archive.capacity(session),
         # La copia MP3 si genera dal master selezionato per la consegna, non da
         # una versione qualsiasi: senza selezione il comando non compare.

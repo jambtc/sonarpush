@@ -250,6 +250,16 @@ def _output_available(job: GenerationJob) -> bool:
     return available(session.get(Asset, job.output_id))
 
 
+def last_failure(jobs: list[dict], kinds: tuple[str, ...]) -> dict | None:
+    """The latest job of these kinds, only if it failed (SIP-0097).
+
+    `jobs` comes newest first. A newer job of the same kinds, running or
+    done, means the failure is behind us; a cancellation is not a failure.
+    """
+    latest = next((job for job in jobs if job["kind"] in kinds), None)
+    return latest if latest and latest["state"] == "failed" else None
+
+
 def job_payload(job: GenerationJob) -> dict:
     elapsed = job.payload.get("elapsed_seconds")
     if elapsed is None and job.created_at is not None:
