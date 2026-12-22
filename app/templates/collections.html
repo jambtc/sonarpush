@@ -1,9 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Raccolte · sonarpush{% endblock %}
+{% block title %}{{ translate('Playlists') }} · sonarpush{% endblock %}
 {% block body_class %}page-collections{% endblock %}
-{% block eyebrow %}{% endblock %}
-{% block page_title %}Raccolte{% endblock %}
-{% block page_actions %}<a class="button button-primary" href="/raccolte/nuova"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New playlist') }}</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% macro queue(items, editable=false, collection_id=none, revision=0) %}
 <ol class="collection-queue" data-play-queue{% if editable %} data-collection-id="{{ collection_id }}" data-revision="{{ revision }}"{% endif %}>
@@ -29,8 +27,14 @@
 {% endmacro %}
 
 {% block content %}
-<div id="collections-workspace" class="collections-workspace">
+<div class="list-shell">
+{% with menu_current='playlists', menu_page=true %}{% include "_list_menu.html" %}{% endwith %}
+<div id="collections-workspace" class="collections-workspace registry-page">
   <div id="collections-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div><h1>{{ translate('Playlists') }}</h1></div>
+    <a class="button button-primary" href="/raccolte/nuova"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New playlist') }}</a>
+  </div>
 
   <section aria-label="{{ translate('Private playlists') }}">
     {% if collections %}
@@ -62,6 +66,7 @@
     </div>
     <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
   </aside>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/collections.js" defer></script>{% endblock %}

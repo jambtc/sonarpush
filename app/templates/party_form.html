@@ -1,20 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Nuovo · {{ title }} · sonarpush{% endblock %}
 {% block body_class %}page-artists{% endblock %}
-{% block eyebrow %}Anagrafiche{% endblock %}
-{% block page_title %}Nuovo soggetto{% endblock %}
-{% block page_subtitle %}Un nome solo, anche quando fa più cose.{% endblock %}
-{% block page_actions %}<a class="button button-ghost" href="/anagrafiche/{{ kind }}">Torna all'elenco</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div id="party-workspace" class="artist-workspace" data-kind="{{ kind }}">
+<div class="list-shell">
+{% with menu_current=role, menu_page=false %}{% include "_list_menu.html" %}{% endwith %}
+<div id="party-workspace" class="artist-workspace registry-page" data-kind="{{ kind }}">
   <div id="party-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div>
+      <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/anagrafiche/{{ kind }}">{{ title }}</a><span aria-hidden="true">›</span></nav>
+      <h1>{{ translate('New entry') }}</h1>
+      <p class="catalog-summary">{{ translate('One name, even when it does several things.') }}</p>
+    </div>
+  </div>
   <section class="panel">
     <form class="catalog-grid" data-party-form data-after="/anagrafiche/{{ kind }}">
       {% include "_party_fields.html" %}
       <div class="inline catalog-wide"><button type="submit" class="button button-primary">Crea</button><a class="button button-ghost" href="/anagrafiche/{{ kind }}">Annulla</a></div>
     </form>
   </section>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/parties.js" defer></script>{% endblock %}

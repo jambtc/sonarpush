@@ -919,6 +919,11 @@ def dossier(
     )
 
 
+def _menu_playlists(session: Session) -> list[dict]:
+    """Le playlist del menu a sinistra, uguale su ogni pagina (SIP-0090)."""
+    return track_collections.list_all(session)
+
+
 @router.get("/artisti", response_class=HTMLResponse)
 def artist_profiles_page(
     request: Request,
@@ -932,6 +937,7 @@ def artist_profiles_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "profiles": artist_profiles.list_all(session),
             "platforms": artist_profiles.PLATFORMS,
         },
@@ -941,19 +947,25 @@ def artist_profiles_page(
 @router.get("/raccolte/nuova", response_class=HTMLResponse)
 def collection_new(
     request: Request,
+    session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
     """Chiede il nome e basta: una raccolta nasce vuota (SIP-0057)."""
     return templates.TemplateResponse(
         request=request,
         name="collection_form.html",
-        context={"user": user, "csrf_token": request.session.get("csrf", "")},
+        context={
+            "user": user,
+            "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
+        },
     )
 
 
 @router.get("/artisti/nuovo", response_class=HTMLResponse)
 def artist_profile_new(
     request: Request,
+    session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
     return templates.TemplateResponse(
@@ -962,6 +974,7 @@ def artist_profile_new(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "profile": None,
             "platforms": artist_profiles.PLATFORMS,
         },
@@ -989,6 +1002,7 @@ def artist_profile_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "profile": data,
             "platforms": artist_profiles.PLATFORMS,
         },
@@ -1029,6 +1043,7 @@ def collections_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "tracks": [
                 track_collections.track_payload(session, track) for track in tracks
             ],
@@ -1212,6 +1227,7 @@ def business_parties_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "kind": kind,
             "role": role,
             "title": title,
@@ -1226,6 +1242,7 @@ def business_parties_page(
 def business_party_new(
     kind: str,
     request: Request,
+    session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
     role = ROLE_PATHS.get(kind)
@@ -1237,6 +1254,7 @@ def business_party_new(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "kind": kind,
             "role": role,
             "title": ROLE_TITLES[role][0],
@@ -1268,6 +1286,7 @@ def business_party_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "kind": kind,
             "role": role,
             "title": ROLE_TITLES[role][0],

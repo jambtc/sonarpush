@@ -1,24 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Artisti · sonarpush{% endblock %}
+{% block title %}{{ translate('Artists') }} · sonarpush{% endblock %}
 {% block body_class %}page-artists{% endblock %}
-{% block eyebrow %}Identità musicali{% endblock %}
-{% block page_title %}Profili artista{% endblock %}
-{% block page_subtitle %}Un profilo, riutilizzato da tutti i brani e dalle consegne.{% endblock %}
-{% block page_actions %}<a class="button button-primary" href="/artisti/nuovo"><svg><use href="/static/icons.svg#plus"></use></svg>Nuovo artista</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div id="artist-profiles" class="artist-workspace">
+<div class="list-shell">
+{% with menu_current='artists', menu_page=true %}{% include "_list_menu.html" %}{% endwith %}
+<div id="artist-profiles" class="artist-workspace registry-page">
   <div id="artist-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div><h1>{{ translate('Artists') }}</h1>
+    <p class="catalog-summary">{{ translate('One profile, reused by every track and delivery.') }}</p></div>
+    <a class="button button-primary" href="/artisti/nuovo"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New artist') }}</a>
+  </div>
   {% if profiles %}
-  <ul class="artist-list">
+  <ol class="registry-rows">
     {% for profile in profiles %}
-    <li class="artist-row">
-      <a class="artist-row-name" href="/artisti/{{ profile.id }}">{{ profile.name }}</a>
+    <li class="registry-row">
+      <a class="registry-row-link" href="/artisti/{{ profile.id }}">{{ profile.name }}</a>
       <span class="state {{ 'state-accepted' if profile.existing_on_stores else 'state-pending' }}">{% if profile.existing_on_stores is none %}Da dichiarare{% elif profile.existing_on_stores %}Già sugli store{% else %}Prima pubblicazione{% endif %}</span>
-      <span class="sub">{{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }}</span>
+      <span class="registry-count">{{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }}</span>
+      <svg class="registry-go" aria-hidden="true"><use href="/static/icons.svg#chevron-right"></use></svg>
     </li>
     {% endfor %}
-  </ul>
-  {% else %}<section class="empty-stage"><h2>Nessun profilo artista</h2><p>Creane uno, poi selezionalo nella scheda dei brani.</p><p><a class="button button-primary" href="/artisti/nuovo">Nuovo artista</a></p></section>{% endif %}
+  </ol>
+  {% else %}<section class="empty-stage"><h2>Nessun profilo artista</h2><p>Creane uno, poi selezionalo nella scheda dei brani.</p><p><a class="button button-primary" href="/artisti/nuovo">{{ translate('New artist') }}</a></p></section>{% endif %}
+</div>
 </div>
 {% endblock %}

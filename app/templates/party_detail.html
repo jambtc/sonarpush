@@ -1,14 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{{ party.name }} · sonarpush{% endblock %}
 {% block body_class %}page-artists{% endblock %}
-{% block eyebrow %}{{ title }}{% endblock %}
-{% block page_title %}{{ party.name }}{% endblock %}
-{% block page_subtitle %}{% if party.usage %}Usato da {{ party.usage }} bran{{ 'o' if party.usage == 1 else 'i' }}.{% else %}Non ancora usato da nessun brano.{% endif %}{% endblock %}
-{% block page_actions %}<a class="button button-ghost" href="/anagrafiche/{{ kind }}">Torna all'elenco</a><button type="button" class="button button-primary" data-party-edit>Modifica</button>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div id="party-workspace" class="artist-workspace" data-kind="{{ kind }}">
+<div class="list-shell">
+{% with menu_current=role, menu_page=false %}{% include "_list_menu.html" %}{% endwith %}
+<div id="party-workspace" class="artist-workspace registry-page" data-kind="{{ kind }}">
   <div id="party-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div>
+      <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/anagrafiche/{{ kind }}">{{ title }}</a><span aria-hidden="true">›</span></nav>
+      <h1>{{ party.name }}</h1>
+      <p class="catalog-summary">{% if party.usage %}Usato da {{ party.usage }} bran{{ 'o' if party.usage == 1 else 'i' }}.{% else %}Non ancora usato da nessun brano.{% endif %}</p>
+    </div>
+    <button type="button" class="button button-primary" data-party-edit>{{ translate('Edit') }}</button>
+  </div>
 
   <section class="panel artist-read" data-party-read>
     <dl class="artist-facts">
@@ -27,6 +34,7 @@
       <div class="inline catalog-wide"><button type="submit" class="button button-primary">Salva</button><button type="button" class="button button-ghost" data-party-cancel>Annulla</button></div>
     </form>
   </section>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/parties.js" defer></script>{% endblock %}
