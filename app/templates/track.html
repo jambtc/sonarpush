@@ -16,7 +16,6 @@
 {% block bar_tools %}
 <button type="button" class="track-tools" popovertarget="track-actions" aria-label="Azioni brano e account"><span>{{ user.email }}</span> ▾</button>
 <div id="track-actions" popover>
-  <div data-vue-island="command-palette"></div>
   <span class="playlist-host"><button type="button" class="button button-ghost" data-playlist-title="{{ track.title }}" data-playlist-menu="{{ track.id }}" aria-haspopup="dialog" aria-label="Gestisci playlist per {{ track.title }}"><svg><use href="/static/icons.svg#list"></use></svg>Aggiungi alla playlist</button></span>
   {{ super() }}
 </div>
@@ -235,7 +234,7 @@
 {% endif %}
 </section>
 <section id="audio-master" aria-label="Masterizzazione">
-{% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "studio": info.get("audio_studio"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
+{% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "artwork": ("/api/tracks/%d/artwork?thumbnail=1&v=%d"|format(track.id, track.updated_at.timestamp()|int)) if track_row.has_cover else "", "studio": info.get("audio_studio"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
 </section>
 <details id="audio-delete"><summary>Eliminazione file audio</summary>
 <p>Elimina definitivamente originali audio, master, stem e relative copie audio generate. Immagini, copertine, video e documenti restano disponibili. Non puoi annullare questa operazione.</p>

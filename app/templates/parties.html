@@ -1,25 +1,31 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} · sonarpush{% endblock %}
 {% block body_class %}page-artists{% endblock %}
-{% block eyebrow %}Anagrafiche{% endblock %}
-{% block page_title %}{{ title }}{% endblock %}
-{% block page_subtitle %}{{ subtitle }}{% endblock %}
-{% block page_actions %}<a class="button button-primary" href="/anagrafiche/{{ kind }}/nuovo"><svg><use href="/static/icons.svg#plus"></use></svg>Nuovo</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div id="party-workspace" class="artist-workspace" data-kind="{{ kind }}">
+<div class="list-shell">
+{% with menu_current=role, menu_page=true %}{% include "_list_menu.html" %}{% endwith %}
+<div id="party-workspace" class="artist-workspace registry-page" data-kind="{{ kind }}">
   <div id="party-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div><h1>{{ title }}</h1>
+    <p class="catalog-summary">{{ subtitle }}</p></div>
+    <a class="button button-primary" href="/anagrafiche/{{ kind }}/nuovo"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New') }}</a>
+  </div>
   {% if parties %}
-  <ul class="artist-list">
+  <ol class="registry-rows">
     {% for party in parties %}
-    <li class="artist-row">
-      <a class="artist-row-name" href="/anagrafiche/{{ kind }}/{{ party.id }}">{{ party.name }}</a>
+    <li class="registry-row">
+      <a class="registry-row-link" href="/anagrafiche/{{ kind }}/{{ party.id }}">{{ party.name }}</a>
       <span class="sub">{% for key in party.roles %}{{ roles[key][1] }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
-      {% if party.website %}<a class="sub" href="{{ party.website }}" rel="noopener noreferrer" target="_blank">sito</a>{% endif %}
+      {% if party.website %}<a class="sub registry-extra" href="{{ party.website }}" rel="noopener noreferrer" target="_blank">sito</a>{% endif %}
+      <svg class="registry-go" aria-hidden="true"><use href="/static/icons.svg#chevron-right"></use></svg>
     </li>
     {% endfor %}
-  </ul>
-  {% else %}<section class="empty-stage"><h2>Nessun soggetto</h2><p>Creane uno, poi sceglilo nelle sezioni dei diritti invece di scriverne il nome.</p><p><a class="button button-primary" href="/anagrafiche/{{ kind }}/nuovo">Nuovo</a></p></section>{% endif %}
+  </ol>
+  {% else %}<section class="empty-stage"><h2>Nessun soggetto</h2><p>Creane uno, poi sceglilo nelle sezioni dei diritti invece di scriverne il nome.</p><p><a class="button button-primary" href="/anagrafiche/{{ kind }}/nuovo">{{ translate('New') }}</a></p></section>{% endif %}
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/parties.js" defer></script>{% endblock %}

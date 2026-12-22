@@ -1,0 +1,21 @@
+{# Shared left menu (SIP-0084, SIP-0090).
+   menu_current: tracks, playlists, new-playlist, artists, label, distributor, collecting.
+   menu_page: true on the section index, false on its new and detail pages.
+   menu_playlists: the playlists, each with id, title and track_ids. #}
+{% macro current(key) %}{% if menu_current == key %} aria-current="{{ 'page' if menu_page else 'true' }}"{% endif %}{% endmacro %}
+<nav class="list-menu" aria-label="{{ translate('Tracks and registries') }}">
+  <h2>{{ translate('Catalog') }}</h2>
+  <ul><li><a class="list-menu-item" href="/"{{ current('tracks') }}><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Tracks') }}</span></a></li></ul>
+  <h2>{{ translate('Playlists') }}</h2>
+  <ul>
+    {% for collection in menu_playlists or [] %}<li><a class="list-menu-item" href="/raccolte#collection-{{ collection.id }}"><svg aria-hidden="true"><use href="/static/icons.svg#list"></use></svg><span class="name">{{ collection.title }}</span><span class="count">{{ collection.track_ids|length }}</span></a></li>{% endfor %}
+    <li><a class="list-menu-item is-add" href="/raccolte/nuova"{{ current('new-playlist') }}><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg><span class="name">{{ translate('New playlist') }}</span></a></li>
+  </ul>
+  <h2>{{ translate('Registries') }}</h2>
+  <ul>
+    <li><a class="list-menu-item" href="/artisti"{{ current('artists') }}><svg aria-hidden="true"><use href="/static/icons.svg#user"></use></svg><span class="name">{{ translate('Artists') }}</span></a></li>
+    <li><a class="list-menu-item" href="/anagrafiche/etichette"{{ current('label') }}><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Labels') }}</span></a></li>
+    <li><a class="list-menu-item" href="/anagrafiche/distributori"{{ current('distributor') }}><svg aria-hidden="true"><use href="/static/icons.svg#spark"></use></svg><span class="name">{{ translate('Distributors') }}</span></a></li>
+    <li><a class="list-menu-item" href="/anagrafiche/enti"{{ current('collecting') }}><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Deposit bodies') }}</span></a></li>
+  </ul>
+</nav>

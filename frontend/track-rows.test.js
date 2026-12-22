@@ -12,7 +12,7 @@ function page() {
   document.body.innerHTML = `<main id="homepage">
     <input type="search" data-list-search>
     <ol data-track-rows>${row(1, '/a.wav')}${row(2)}${row(3, '/c.wav')}</ol>
-    <aside data-list-player hidden><button data-player-previous></button><button data-player-next></button><strong data-list-player-title></strong><span data-list-player-artist></span><audio data-list-player-audio></audio></aside>
+    <aside data-list-player hidden><button data-player-previous></button><button data-player-next></button><button data-player-repeat data-label-off="Off" data-label-one="Track" data-label-all="Playlist" data-label-all-list="List"><svg><use href="/static/icons.svg#repeat"></use></svg></button><strong data-list-player-title></strong><span data-list-player-artist></span><audio data-list-player-audio></audio></aside>
   </main>`
   return document.querySelector('#homepage')
 }
@@ -23,8 +23,15 @@ function key(target, name) {
   return event
 }
 
+function repeatUntil(root, mode) {
+  const button = root.querySelector('[data-player-repeat]')
+  for (let i = 0; i < 3 && button.dataset.repeat !== mode; i += 1) button.click()
+  expect(button.dataset.repeat).toBe(mode)
+}
+
 let api
 beforeEach(() => {
+  window.localStorage.clear()
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function play() {
     Object.defineProperty(this, 'paused', { value: false, configurable: true })
     this.dispatchEvent(new Event('play'))
@@ -36,6 +43,78 @@ beforeEach(() => {
   })
 })
 afterEach(() => { api?.destroy(); vi.restoreAllMocks() })
+
+describe('playlist from the bottom sheet (SIP-0088)', () => {
+  function ask(tracks) {
+    const request = new CustomEvent('sonarpush:play-queue', { cancelable: true, detail: { tracks } })
+    window.dispatchEvent(request)
+    return request
+  }
+
+  it('plays the playlist queue in the list player and moves along it', () => {
+    const root = page()
+    api = initTrackRows(root, window)
+    const request = ask([
+      { title: 'P1', artist: 'Duo', audio_url: '/p1.mp3' },
+      { title: 'Muta', artist: 'Duo', audio_url: null },
+      { title: 'P2', artist: 'Duo', audio_url: '/p2.mp3' },
+    ])
+    expect(request.defaultPrevented).toBe(true)
+    const audio = root.querySelector('audio')
+    expect(audio.getAttribute('src')).toBe('/p1.mp3')
+    expect(root.querySelector('[data-list-player-title]').textContent).toBe('P1')
+    root.querySelector('[data-player-next]').click()
+    expect(audio.getAttribute('src')).toBe('/p2.mp3')
+    expect(root.querySelector('[data-player-next]').disabled).toBe(true)
+  })
+
+  it('gives each playlist track its cover for the lock screen and the car', () => {
+    const root = page()
+    const metadata = []
+    const mediaSession = { setActionHandler() {}, set metadata(value) { metadata.push(value) } }
+    const win = Object.assign(Object.create(window), {
+      navigator: { mediaSession },
+      MediaMetadata: function MediaMetadata(data) { Object.assign(this, data) },
+      addEventListener: window.addEventListener.bind(window),
+    })
+    api = initTrackRows(root, win)
+    ask([
+      { title: 'P1', audio_url: '/p1.mp3', artwork_url: '/api/tracks/1/artwork?thumbnail=1&v=1' },
+      { title: 'P2', audio_url: '/p2.mp3', artwork_url: null },
+    ])
+    expect(metadata.at(-1).artwork).toEqual([{ src: '/api/tracks/1/artwork?thumbnail=1&v=1', sizes: '640x640', type: 'image/jpeg' }])
+    root.querySelector('[data-player-next]').click()
+    expect(metadata.at(-1).title).toBe('P2')
+    expect(metadata.at(-1).artwork).toEqual([])
+  })
+
+  it('gives a track list row its cover too', () => {
+    const root = page()
+    const mediaSession = { setActionHandler() {}, metadata: null }
+    const win = { navigator: { mediaSession }, MediaMetadata: function MediaMetadata(data) { Object.assign(this, data) } }
+    api = initTrackRows(root, win)
+    const button = root.querySelector('[data-track-row="1"] [data-row-play]')
+    button.dataset.playArtwork = '/api/tracks/1/artwork?thumbnail=1&v=2'
+    button.click()
+    expect(mediaSession.metadata.artwork[0].src).toBe('/api/tracks/1/artwork?thumbnail=1&v=2')
+  })
+
+  it('replaces an earlier playlist queue instead of stacking them', () => {
+    const root = page()
+    api = initTrackRows(root, window)
+    ask([{ title: 'A', audio_url: '/a.mp3' }])
+    ask([{ title: 'B', audio_url: '/b.mp3' }])
+    expect(root.querySelectorAll('[data-sheet-queue]')).toHaveLength(1)
+    expect(root.querySelector('audio').getAttribute('src')).toBe('/b.mp3')
+  })
+
+  it('leaves a playlist without audio to the link', () => {
+    const root = page()
+    api = initTrackRows(root, window)
+    expect(ask([{ title: 'Muta', audio_url: null }]).defaultPrevented).toBe(false)
+    expect(root.querySelector('[data-list-player]').hidden).toBe(true)
+  })
+})
 
 describe('track list rows', () => {
   it('moves between rows with the arrows and focuses search with slash', () => {
@@ -140,6 +219,7 @@ it('controls a single playlist with native buttons and lock-screen actions', () 
   const audioSession = {}
   api = initTrackRows(root, { navigator: { mediaSession, audioSession } })
   const audio = root.querySelector('audio')
+  repeatUntil(root, 'all')
   root.querySelector('[data-row-play]').click()
   expect(root.querySelector('[data-list-player]').hidden).toBe(false)
   expect(root.querySelector('[data-row-play] use').getAttribute('href')).toContain('#pause')
@@ -173,11 +253,13 @@ it('advances from the last time update in the background without waiting for end
   audio.dispatchEvent(new Event('ended'))
   expect(audio.getAttribute('src')).toBe('/c.wav')
   expect(root.querySelector('[data-player-next]').disabled).toBe(true)
+  // A new source starts at zero in the browser; jsdom keeps the old time.
+  audio.currentTime = 0
   root.querySelector('[data-player-previous]').click()
   expect(audio.getAttribute('src')).toBe('/a.wav')
 })
 
-function backgroundPlayer(collections = false) {
+function backgroundPlayer(collections = false, repeat = 'off') {
   const root = page()
   if (collections) {
     root.id = 'collections-workspace'
@@ -189,6 +271,7 @@ function backgroundPlayer(collections = false) {
   api = initTrackRows(root, { navigator: { standalone: true, mediaSession } })
   const audio = root.querySelector('audio')
   Object.defineProperty(audio, 'duration', { value: 120 })
+  repeatUntil(root, repeat)
   root.querySelector('[data-row-play]').click()
   function tick(position) {
     audio.currentTime = position
@@ -216,7 +299,7 @@ it('keeps installed iOS playback active through the last sample and advances onl
 })
 
 it('preserves the playlist boundary and disables looping on pause or return to foreground', () => {
-  const { audio, tick, hide, actions } = backgroundPlayer(true)
+  const { audio, tick, hide, actions } = backgroundPlayer(true, 'all')
   hide(true)
   actions.nexttrack()
   tick(119.9)
@@ -245,4 +328,103 @@ it('does not interpret a lock-screen seek or manual track change as a loop', () 
   actions.nexttrack()
   tick(0)
   expect(audio.getAttribute('src')).toBe('/c.wav')
+})
+
+describe('previous and repeat', () => {
+  function playing() {
+    const root = page()
+    const actions = {}
+    const mediaSession = { setActionHandler(name, handler) { actions[name] = handler } }
+    api = initTrackRows(root, { navigator: { mediaSession }, localStorage: window.localStorage })
+    const audio = root.querySelector('audio')
+    Object.defineProperty(audio, 'duration', { value: 120, configurable: true })
+    return { root, audio, actions }
+  }
+
+  it('goes to the track before only near the start, otherwise restarts', () => {
+    const { root, audio, actions } = playing()
+    root.querySelector('[data-track-row="3"] [data-row-play]').click()
+    audio.currentTime = 1
+    root.querySelector('[data-player-previous]').click()
+    expect(audio.getAttribute('src')).toBe('/a.wav')
+    root.querySelector('[data-track-row="3"] [data-row-play]').click()
+    audio.currentTime = 40
+    actions.previoustrack()
+    expect(audio.getAttribute('src')).toBe('/c.wav')
+    expect(audio.currentTime).toBe(0)
+  })
+
+  it('restarts the first track instead of doing nothing', () => {
+    const { root, audio } = playing()
+    root.querySelector('[data-row-play]').click()
+    audio.currentTime = 1
+    const previous = root.querySelector('[data-player-previous]')
+    expect(previous.disabled).toBe(false)
+    previous.click()
+    expect(audio.getAttribute('src')).toBe('/a.wav')
+    expect(audio.currentTime).toBe(0)
+  })
+
+  it('cycles off, repeat track, repeat all with its icon and label', () => {
+    const { root } = playing()
+    const button = root.querySelector('[data-player-repeat]')
+    expect(button.dataset.repeat).toBe('off')
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.getAttribute('aria-label')).toBe('Off')
+    button.click()
+    expect(button.dataset.repeat).toBe('one')
+    expect(button.getAttribute('aria-label')).toBe('Track')
+    expect(button.querySelector('use').getAttribute('href')).toContain('#repeat-one')
+    button.click()
+    expect(button.dataset.repeat).toBe('all')
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    // On the track list, repeat all repeats the list.
+    expect(button.getAttribute('aria-label')).toBe('List')
+    expect(button.querySelector('use').getAttribute('href')).toContain('#repeat')
+    button.click()
+    expect(button.dataset.repeat).toBe('off')
+  })
+
+  it('repeats the track with the native loop and never moves on', () => {
+    const { root, audio } = playing()
+    repeatUntil(root, 'one')
+    root.querySelector('[data-row-play]').click()
+    expect(audio.loop).toBe(true)
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    audio.currentTime = 119.9
+    audio.dispatchEvent(new Event('timeupdate'))
+    audio.currentTime = 0
+    audio.dispatchEvent(new Event('timeupdate'))
+    expect(audio.getAttribute('src')).toBe('/a.wav')
+  })
+
+  it('repeats all by going from the last track back to the first', () => {
+    const { root, audio } = playing()
+    repeatUntil(root, 'all')
+    root.querySelector('[data-track-row="3"] [data-row-play]').click()
+    expect(root.querySelector('[data-player-next]').disabled).toBe(false)
+    audio.dispatchEvent(new Event('ended'))
+    expect(audio.getAttribute('src')).toBe('/a.wav')
+  })
+
+  it('stops after the last track of a playlist when repeat is off', () => {
+    const root = page()
+    root.id = 'collections-workspace'
+    root.querySelector('ol').setAttribute('data-play-queue', '')
+    api = initTrackRows(root, { navigator: {} })
+    root.querySelector('[data-track-row="3"] [data-row-play]').click()
+    const audio = root.querySelector('audio')
+    const calls = HTMLMediaElement.prototype.play.mock.calls.length
+    audio.dispatchEvent(new Event('ended'))
+    expect(HTMLMediaElement.prototype.play.mock.calls.length).toBe(calls)
+    expect(root.querySelector('[data-player-repeat]').getAttribute('aria-label')).toBe('Off')
+  })
+
+  it('remembers the choice for the next page', () => {
+    const first = playing()
+    repeatUntil(first.root, 'one')
+    api.destroy()
+    const { root } = playing()
+    expect(root.querySelector('[data-player-repeat]').dataset.repeat).toBe('one')
+  })
 })

@@ -1,20 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ translate('New playlist') }} · sonarpush{% endblock %}
 {% block body_class %}page-collections{% endblock %}
-{% block eyebrow %}{% endblock %}
-{% block page_title %}{{ translate('New playlist') }}{% endblock %}
-{% block page_subtitle %}{% endblock %}
-{% block page_actions %}<a class="button button-ghost" href="/raccolte">Torna all'elenco</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div id="collections-workspace" class="collections-workspace">
+<div class="list-shell">
+{% with menu_current='new-playlist', menu_page=true %}{% include "_list_menu.html" %}{% endwith %}
+<div id="collections-workspace" class="collections-workspace registry-page">
   <div id="collections-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div>
+      <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/raccolte">{{ translate('Playlists') }}</a><span aria-hidden="true">›</span></nav>
+      <h1>{{ translate('New playlist') }}</h1>
+    </div>
+  </div>
   <section class="panel">
     <form class="collection-form" data-collection-form data-mode="create">
       <label>{{ translate('Playlist name') }}<input name="title" required maxlength="255" autocomplete="off" autofocus></label>
       <div class="inline"><button class="button button-primary">{{ translate('Create playlist') }}</button></div>
     </form>
   </section>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/collections.js" defer></script>{% endblock %}

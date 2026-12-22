@@ -100,15 +100,18 @@ def test_a_created_collection_is_empty_and_listed(logged_client, db_session):
 # ── togliere e riordinare ───────────────────────────────────────────────────
 
 
-def test_removing_and_reordering_live_in_the_open_row(
+def test_removing_and_reordering_live_on_the_edit_page(
     logged_client, db_session, collection
 ):
-    """Si fanno guardando l'ordine, che e' il posto dove si vede cosa si fa."""
+    """L'elenco si ascolta e basta; si mette in ordine altrove (SIP-0091)."""
     track_collections.add_track(db_session, collection, _track(db_session), 1)
     db_session.commit()
     page = logged_client.get("/raccolte").text
-    assert "data-remove-track" in page
-    assert 'data-move="up"' in page
+    assert "data-remove-track" not in page
+    assert "data-move=" not in page
+    edit = logged_client.get(f"/raccolte/{collection.id}/modifica").text
+    assert "data-remove-track" in edit
+    assert 'data-move="up"' in edit
 
 
 def test_a_track_without_audio_says_so(logged_client, db_session, collection):

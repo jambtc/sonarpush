@@ -1,36 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Raccolte · sonarpush{% endblock %}
+{% block title %}{{ translate('Playlists') }} · sonarpush{% endblock %}
 {% block body_class %}page-collections{% endblock %}
-{% block eyebrow %}{% endblock %}
-{% block page_title %}Raccolte{% endblock %}
-{% block page_actions %}<a class="button button-primary" href="/raccolte/nuova"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New playlist') }}</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
-{% macro queue(items, editable=false, collection_id=none, revision=0) %}
-<ol class="collection-queue" data-play-queue{% if editable %} data-collection-id="{{ collection_id }}" data-revision="{{ revision }}"{% endif %}>
+{% macro queue(items) %}
+<ol class="collection-queue" data-play-queue>
 {% for item in items %}
 <li data-track-id="{{ item.id }}">
   {% if item.audio_url %}
-  <button type="button" class="row-play" data-row-play data-play-url="{{ item.audio_url }}" data-play-artist="{{ item.artist or '' }}" data-play-title="{{ item.title }}"
+  <button type="button" class="row-play" data-row-play data-play-url="{{ item.audio_url }}" data-play-artist="{{ item.artist or '' }}" data-play-title="{{ item.title }}" data-play-artwork="{{ item.artwork_url or '' }}"
     aria-label="{{ translate_format('Listen: {title}', {'title': item.title}) }}" data-label-play="{{ translate_format('Listen: {title}', {'title': item.title}) }}" data-label-pause="{{ translate_format('Pause: {title}', {'title': item.title}) }}">
     <svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg>
   </button>
   {% else %}<span class="no-track-audio">Nessun audio</span>{% endif %}
   <a class="queue-title" href="/brani/{{ item.id }}"><strong>{{ item.title }}</strong><small>{{ item.artist or 'Artista da indicare' }}</small></a>
-  <div class="queue-edit">
-    {% if editable %}
-    <button type="button" data-move="up" {% if loop.first %}disabled{% endif %} aria-label="Sposta {{ item.title }} su">↑</button>
-    <button type="button" data-move="down" {% if loop.last %}disabled{% endif %} aria-label="Sposta {{ item.title }} giù">↓</button>
-    <button type="button" data-remove-track title="Togli dalla raccolta" aria-label="Togli {{ item.title }} dalla raccolta">×</button>
-    {% endif %}
-  </div>
 </li>
 {% else %}<li class="empty"><a href="/">{{ translate('Add tracks') }} →</a></li>{% endfor %}
 </ol>
 {% endmacro %}
 
 {% block content %}
-<div id="collections-workspace" class="collections-workspace">
+<div class="list-shell">
+{% with menu_current='playlists', menu_page=true %}{% include "_list_menu.html" %}{% endwith %}
+<div id="collections-workspace" class="collections-workspace registry-page">
   <div id="collections-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div><h1>{{ translate('Playlists') }}</h1></div>
+    <a class="button button-primary" href="/raccolte/nuova"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New playlist') }}</a>
+  </div>
 
   <section aria-label="{{ translate('Private playlists') }}">
     {% if collections %}
@@ -41,12 +38,11 @@
           {# Il triangolo apre la riga: chiusa dice cosa e', aperta dice cosa contiene. #}
           <button type="button" class="collection-toggle" data-collection-toggle="{{ collection.id }}" aria-expanded="false" aria-controls="collection-{{ collection.id }}"><span class="collection-caret" aria-hidden="true">▶</span><strong>{{ collection.title }}</strong>
           <span class="queue-count">{{ collection.tracks|length }} bran{{ 'o' if collection.tracks|length == 1 else 'i' }}</span></button>
-          <button type="button" class="queue-delete" data-delete="{{ collection.id }}" title="{{ translate('Delete') }}" aria-label="{{ translate_format('Delete playlist {title}', {'title': collection.title}) }}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
-          </button>
+          {% if collection.tracks|selectattr('audio_url')|list %}<button type="button" class="collection-play" data-collection-play="{{ collection.id }}" aria-label="{{ translate_format('Play playlist {title}', {'title': collection.title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>{% endif %}
+          <a class="collection-more" href="/raccolte/{{ collection.id }}/modifica" title="{{ translate('Edit') }}" aria-label="{{ translate_format('Edit playlist {title}', {'title': collection.title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#more"></use></svg></a>
         </div>
         <div class="collection-row-body" id="collection-{{ collection.id }}" hidden>
-          {{ queue(collection.tracks, editable=true, collection_id=collection.id, revision=collection.revision) }}
+          {{ queue(collection.tracks) }}
         </div>
       </li>
       {% endfor %}
@@ -56,12 +52,14 @@
 
   <aside class="collection-player" hidden data-list-player aria-live="polite"><span><small>In ascolto</small><strong id="collection-now-playing" data-list-player-title></strong></span>
     <div class="queue-controls">
-      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled>⏮</button>
+      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
       <audio id="collection-audio" data-list-player-audio controls preload="metadata"></audio>
-      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled>⏭</button>
+      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
+      {% include "_repeat_button.html" %}
     </div>
     <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
   </aside>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/collections.js" defer></script>{% endblock %}

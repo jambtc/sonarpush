@@ -362,9 +362,10 @@ def test_stem_progress_and_timer_are_inside_stem_tab(
     assert page.count(f'data-generation-job="{job.id}"') == 1
 
 
-def test_finished_job_history_moves_to_archive(
+def test_finished_job_history_leaves_the_dossier(
     logged_client, db_session, user, track, archive_env, wav_bytes
 ):
+    """Lo storico finiva nell'Archivio, uscito con SIP-0087."""
     source = archive.store(
         db_session, track.id, user.id, "master", io.BytesIO(wav_bytes), "m.wav"
     )
@@ -374,14 +375,7 @@ def test_finished_job_history_moves_to_archive(
     db_session.commit()
     dossier = logged_client.get(f"/brani/{track.id}").text
     assert f'data-generation-job="{job.id}"' not in dossier
-    response = logged_client.get("/archivio")
-    assert response.status_code == 200
-    page = response.text
-    assert "Registro lavorazioni" in page
-    assert f'data-generation-job="{job.id}"' in page
-    assert 'data-job-action="retry"' in page
-    assert "Errore di prova &lt;script&gt;" in page
-    assert logged_client.get("/archivio?job_page=0").status_code == 422
+    assert "Errore di prova <script>" not in dossier
 
 
 def _two_runs(session, user, track, data):

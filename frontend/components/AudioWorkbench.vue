@@ -10,6 +10,7 @@ const props = defineProps({
   enabled: { type: Boolean, default: false },
   presets: { type: Array, default: () => [] },
   title: { type: String, default: '' },
+  artwork: { type: String, default: '' },
 })
 
 // Parte dalla prop e puo' essere aggiornato senza ricaricare la pagina.
@@ -275,6 +276,8 @@ function updateSession(playing) {
       session.metadata = new window.MediaMetadata({
         title: props.title || nowPlaying.value.name,
         artist: `${nowPlaying.value.name} · v${nowPlaying.value.version}`,
+        // La copertina anche in auto e sulla schermata di blocco (SIP-0089).
+        artwork: props.artwork ? [{ src: props.artwork, sizes: '640x640', type: 'image/jpeg' }] : [],
       })
     }
     session.playbackState = playing ? 'playing' : 'paused'

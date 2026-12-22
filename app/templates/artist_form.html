@@ -1,20 +1,27 @@
 {% extends "base.html" %}
-{% block title %}Nuovo profilo artista · sonarpush{% endblock %}
+{% block title %}{{ translate('New artist profile') }} · sonarpush{% endblock %}
 {% block body_class %}page-artists{% endblock %}
-{% block eyebrow %}Identità musicali{% endblock %}
-{% block page_title %}Nuovo profilo artista{% endblock %}
-{% block page_subtitle %}Un profilo, riutilizzato da tutti i brani e dalle consegne.{% endblock %}
-{% block page_actions %}<a class="button button-ghost" href="/artisti">Torna all'elenco</a>{% endblock %}
+{% block page_header %}{% endblock %}
 
 {% block content %}
-<div id="artist-profiles" class="artist-workspace">
+<div class="list-shell">
+{% with menu_current='artists', menu_page=false %}{% include "_list_menu.html" %}{% endwith %}
+<div id="artist-profiles" class="artist-workspace registry-page">
   <div id="artist-message" role="status" aria-live="polite"></div>
+  <div class="catalog-head">
+    <div>
+      <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/artisti">{{ translate('Artists') }}</a><span aria-hidden="true">›</span></nav>
+      <h1>{{ translate('New artist profile') }}</h1>
+      <p class="catalog-summary">{{ translate('One profile, reused by every track and delivery.') }}</p>
+    </div>
+  </div>
   <section class="panel">
     <form class="catalog-grid" data-artist-form data-after="/artisti">
       {% include "_artist_fields.html" %}
       <div class="inline catalog-wide"><button type="submit" class="button button-primary">Crea profilo</button><a class="button button-ghost" href="/artisti">Annulla</a></div>
     </form>
   </section>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/static/artists.js" defer></script>{% endblock %}

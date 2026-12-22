@@ -682,9 +682,9 @@ def delete(
             AssetState.PURGED,
             g.now(),
         )
-    if media.role == "stem":
-        # L'anteprima compressa e' una cache del file che sta sparendo: non ha
-        # senso tenerla, e nessuno la rigenererebbe piu'.
+    if media.role in {"stem", "master"}:
+        # L'anteprima compressa e la copia d'ascolto sono cache del file che
+        # sta sparendo: non ha senso tenerle, e nessuno le rigenererebbe piu'.
         from app.services import audio_preview
 
         audio_preview.forget(media)

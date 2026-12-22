@@ -674,7 +674,7 @@ def test_the_guided_flow_is_gone(logged_client, db_session):
 
 def test_no_page_links_to_the_removed_flow(logged_client, db_session):
     make_track(db_session, "Qualsiasi")
-    for path in ("/", "/archivio", "/raccolte"):
+    for path in ("/", "/raccolte"):
         assert "/lavorazione" not in logged_client.get(path).text, path
 
 

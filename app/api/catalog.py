@@ -919,6 +919,11 @@ def dossier(
     )
 
 
+def _menu_playlists(session: Session) -> list[dict]:
+    """Le playlist del menu a sinistra, uguale su ogni pagina (SIP-0090)."""
+    return track_collections.list_all(session)
+
+
 @router.get("/artisti", response_class=HTMLResponse)
 def artist_profiles_page(
     request: Request,
@@ -932,6 +937,7 @@ def artist_profiles_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "profiles": artist_profiles.list_all(session),
             "platforms": artist_profiles.PLATFORMS,
         },
@@ -941,19 +947,25 @@ def artist_profiles_page(
 @router.get("/raccolte/nuova", response_class=HTMLResponse)
 def collection_new(
     request: Request,
+    session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
     """Chiede il nome e basta: una raccolta nasce vuota (SIP-0057)."""
     return templates.TemplateResponse(
         request=request,
         name="collection_form.html",
-        context={"user": user, "csrf_token": request.session.get("csrf", "")},
+        context={
+            "user": user,
+            "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
+        },
     )
 
 
 @router.get("/artisti/nuovo", response_class=HTMLResponse)
 def artist_profile_new(
     request: Request,
+    session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
     return templates.TemplateResponse(
@@ -962,6 +974,7 @@ def artist_profile_new(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "profile": None,
             "platforms": artist_profiles.PLATFORMS,
         },
@@ -989,6 +1002,7 @@ def artist_profile_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "profile": data,
             "platforms": artist_profiles.PLATFORMS,
         },
@@ -1029,11 +1043,35 @@ def collections_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "tracks": [
                 track_collections.track_payload(session, track) for track in tracks
             ],
             "collections": collections,
             "covers": covers,
+        },
+    )
+
+
+@router.get("/raccolte/{collection_id}/modifica", response_class=HTMLResponse)
+def collection_edit_page(
+    collection_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    """Renaming, ordering and deleting live here, away from listening."""
+    collection = session.get(TrackCollection, collection_id)
+    if collection is None:
+        raise HTTPException(404, "Playlist inesistente.")
+    return templates.TemplateResponse(
+        request=request,
+        name="collection_edit.html",
+        context={
+            "user": user,
+            "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
+            "collection": track_collections.payload(session, collection),
         },
     )
 
@@ -1212,6 +1250,7 @@ def business_parties_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "kind": kind,
             "role": role,
             "title": title,
@@ -1226,6 +1265,7 @@ def business_parties_page(
 def business_party_new(
     kind: str,
     request: Request,
+    session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
     role = ROLE_PATHS.get(kind)
@@ -1237,6 +1277,7 @@ def business_party_new(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "kind": kind,
             "role": role,
             "title": ROLE_TITLES[role][0],
@@ -1268,6 +1309,7 @@ def business_party_page(
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),
+            "menu_playlists": _menu_playlists(session),
             "kind": kind,
             "role": role,
             "title": ROLE_TITLES[role][0],
@@ -2040,6 +2082,33 @@ def preview_media_compact(
         path = audio_preview.preview_path(media)
     except audio_preview.AudioPreviewError as exc:
         raise HTTPException(409, str(exc)) from exc
+    return _compressed_audio(
+        request, session, media, path, f"stem-{media.stem_role or media.id}"
+    )
+
+
+@router.get("/api/catalog/media/{media_id}/listen")
+def listen_media(
+    media_id: int,
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Copia d'ascolto MP3 di un master (SIP-0086), per elenco e playlist.
+
+    Il worker la prepara in anticipo; se manca si crea qui. Download, analisi
+    e consegna restano sul master senza perdita.
+    """
+    media = get(session, TrackMedia, media_id)
+    try:
+        path = audio_preview.listening_copy(media)
+    except audio_preview.AudioPreviewError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _compressed_audio(request, session, media, path, "ascolto")
+
+
+def _compressed_audio(
+    request: Request, session: Session, media: TrackMedia, path: Path, label: str
+) -> StreamingResponse:
     size = path.stat().st_size
     start, end, status = requested_byte_range(request.headers.get("range"), size)
     title_prefix = Path(
@@ -2049,15 +2118,13 @@ def preview_media_compact(
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-store",
         "Content-Length": str(end - start + 1),
-        "Content-Disposition": (
-            f'inline; filename="{title_prefix}-stem-{media.stem_role or media.id}.mp3"'
-        ),
+        "Content-Disposition": f'inline; filename="{title_prefix}-{label}.mp3"',
         "X-Content-Type-Options": "nosniff",
     }
     if status == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-    # Stessa via dell'anteprima senza perdita: se lo stem viene eliminato,
-    # lo streaming dell'anteprima si ferma con lui.
+    # Stessa via dell'anteprima senza perdita: se il file viene eliminato,
+    # lo streaming della copia si ferma con lui.
     return StreamingResponse(
         stream_range(session.get_bind(), media.id, path, start, end - start + 1),
         status_code=status,
@@ -3167,6 +3234,19 @@ def _save_collection(
 
 class TrackRef(d.Input):
     track_id: int
+
+
+@router.get("/api/catalog/collections")
+def list_collections(
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    """Le playlist con i brani da ascoltare, per il pannello mobile (SIP-0088)."""
+    rows = session.scalars(select(TrackCollection).order_by(TrackCollection.title))
+    return JSONResponse(
+        [track_collections.payload(session, row) for row in rows],
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/api/catalog/collections", dependencies=[Depends(require_csrf)])

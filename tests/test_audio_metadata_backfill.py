@@ -44,7 +44,10 @@ def legacy(db_session, user, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("suffix", ["wav", "flac", "aiff"])
-def test_preview_then_apply_is_sample_exact_and_idempotent(db_session, legacy, suffix):
+def test_preview_then_apply_is_sample_exact_and_idempotent(
+    db_session, legacy, suffix, caplog
+):
+    caplog.set_level("INFO", logger="sonarpush.audit")
     media = legacy(suffix)
     path = archive.media_path(media)
     original, digest, technical = path.read_bytes(), media.sha256, dict(media.technical)
@@ -63,12 +66,14 @@ def test_preview_then_apply_is_sample_exact_and_idempotent(db_session, legacy, s
     assert media.technical == {**technical, "bit_depth": 24}
     assert path.read_bytes() == original and media.sha256 == digest
     assert loudness.backfill_bit_depth(db_session, apply=True) == []
+    # Evento di routine: va nel log dell'app, non nel database (SIP-0087).
     events = db_session.scalar(
         select(func.count())
         .select_from(AuditEvent)
         .where(AuditEvent.kind == "archive.bit_depth_recovered")
     )
-    assert events == 1
+    assert events == 0
+    assert caplog.text.count("kind=archive.bit_depth_recovered") == 1
 
 
 def test_existing_depth_and_other_tracks_are_untouched(db_session, legacy):

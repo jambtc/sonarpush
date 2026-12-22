@@ -4,6 +4,8 @@ Gestore self-hosted dei brani prima e dopo la distribuzione. Raccoglie dati,
 crediti e file, conserva il master, prepara il pacchetto da consegnare a un
 distributore esterno e registra codici e link ricevuti dopo la pubblicazione.
 
+[Percorso del brano, scadenze e glossario](docs/ciclo-brano.md)
+
 La homepage mostra lavorazioni aperte e concluse. Ogni brano ha una scheda per
 metadati, crediti, audio, immagini, copertina, video, distribuzione, codici e
 promozione e Concludi. Il tab finale riepiloga le parti sospese e permette di
@@ -147,6 +149,18 @@ SIP-0015 viene applicata davvero: al primo passaggio giornaliero vengono
 rimossi gli eventi piu' vecchi di `SP_AUDIT_RETENTION_MONTHS` (24 mesi di
 default). Chi vuole conservarli deve alzare o azzerare quella variabile prima
 di aggiornare.
+
+Dall'aggiornamento del 2026-12-22 (SIP-0087) nel database restano solo gli
+eventi sensibili: accessi, download, eliminazioni e consegna. Gli altri vanno
+nel log dell'applicazione, e la potatura giornaliera cancella anche quelli gia'
+salvati. Il default di `SP_AUDIT_RETENTION_MONTHS` scende a 12: chi lo ha
+scritto a 24 nel proprio `.env` deve cambiarlo a mano. I log dei container
+ruotano (5 file da 10 MB per servizio) solo dopo un `docker compose up -d`.
+
+Elenco dei brani e playlist suonano una copia MP3 del master attivo (SIP-0086),
+preparata dal worker una volta al minuto: dopo l'aggiornamento servono `worker`
+e `beat` aggiornati, non solo l'api. Lo spazio occupato e' di circa 1,4 MB per
+minuto di musica, una copia per brano.
 
 Le migrazioni vengono applicate dall'entrypoint: non serve eseguirle a mano.
 

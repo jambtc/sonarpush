@@ -1,4 +1,4 @@
-"""API di brani e testi, con la pagina Archivio (SIP-0014).
+"""API di brani e testi (SIP-0014). La pagina Archivio e' uscita con SIP-0087.
 
 Erano i test del percorso guidato, rimosso da SIP-0045: restano quelli delle
 API che il percorso usava e che la scheda usa ancora.
@@ -229,45 +229,6 @@ def _token(client: TestClient, track_id: int) -> str:
 # ── pagine ─────────────────────────────────────────────────────────────────
 
 
-def test_archive_page_requires_a_session(client: TestClient):
-    response = client.get("/archivio", follow_redirects=False)
-
-    assert response.status_code == 303
-    assert response.headers["location"].startswith("/login")
-
-
-def test_archive_page_renders(logged_client: TestClient, track: Track):
-    response = logged_client.get("/archivio")
-
-    assert response.status_code == 200
-    assert "Primo Sole" in response.text
-
-
-
-def test_the_archive_lists_texts_without_a_destination(
-    logged_client: TestClient, db_session: Session, track: Track
-):
-    """Da SIP-0008 un testo puo' non averne una: la pagina non deve cadere."""
-    campaign = Campaign(track_id=track.id, name="Testo", state=JobState.DONE)
-    db_session.add(campaign)
-    db_session.flush()
-    db_session.add(
-        ContentDraft(
-            campaign_id=campaign.id,
-            platform=None,
-            hook="Senza destinazione",
-            caption="c",
-            generated_by="template",
-        )
-    )
-    db_session.commit()
-    page = logged_client.get("/archivio")
-    assert page.status_code == 200
-    assert "Senza destinazione" in page.text
-    assert "nessuna" in page.text
-
-
-def test_the_archive_no_longer_offers_the_removed_flow(
-    logged_client: TestClient, track: Track
-):
-    assert "/lavorazione" not in logged_client.get("/archivio").text
+def test_the_archive_page_is_gone(logged_client: TestClient, track: Track):
+    """SIP-0087: mostrava dati visibili altrove o che nel lavoro non servono."""
+    assert logged_client.get("/archivio").status_code == 404

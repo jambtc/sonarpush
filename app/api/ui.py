@@ -3,7 +3,8 @@
 Homepage: elenco paginato dei brani con stato e prossima azione. Il percorso
 guidato che viveva su `/lavorazione` e' uscito dal prodotto (SIP-0045): ogni
 suo passo esisteva anche nella scheda a tab, e la convivenza costava.
-L'archivio resta materiale di consultazione, distinto dall'elenco conclusi.
+La pagina Archivio e' uscita anch'essa (SIP-0087): mostrava dati visibili
+altrove o che nel lavoro non servono.
 """
 
 from __future__ import annotations
@@ -11,17 +12,16 @@ from __future__ import annotations
 from datetime import datetime
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.api.deps import require_csrf, require_user
-from app.config import get_settings
 from app.db import get_session
-from app.models import Asset, AuditEvent, Campaign, GenerationJob, Track, User
-from app.services import generation, track_collections, track_deletion
+from app.models import Track, User
+from app.services import track_collections, track_deletion
 from app.services import tracklist as tl
 from app.web import templates
 
@@ -173,52 +173,3 @@ def delete_track(
     return {"ok": True, "files": len(plan.files), "bytes": plan.bytes}
 
 
-@router.get("/archivio", response_class=HTMLResponse)
-def archive(
-    request: Request,
-    job_page: int = Query(default=1, ge=1),
-    session: Session = Depends(get_session),
-    user: User = Depends(require_user),
-) -> HTMLResponse:
-    job_query = (
-        session.query(GenerationJob, Track)
-        .join(Campaign, GenerationJob.campaign_id == Campaign.id)
-        .join(Track, Campaign.track_id == Track.id)
-    )
-    job_total = job_query.count()
-    job_pages = max(1, (job_total + 49) // 50)
-    job_page = min(job_page, job_pages)
-    job_rows = (
-        job_query.order_by(GenerationJob.id.desc())
-        .offset((job_page - 1) * 50)
-        .limit(50)
-        .all()
-    )
-    return templates.TemplateResponse(
-        request=request,
-        name="archive.html",
-        context={
-            "settings": get_settings(),
-            "user": user,
-            "csrf_token": request.session.get("csrf", ""),
-            "tracks": session.query(Track).order_by(Track.created_at.desc()).all(),
-            "track_cover": generation.track_cover,
-            "campaigns": session.query(Campaign)
-            .options(selectinload(Campaign.drafts), selectinload(Campaign.track))
-            .order_by(Campaign.created_at.desc())
-            .limit(25)
-            .all(),
-            "assets": session.query(Asset)
-            .order_by(Asset.created_at.desc())
-            .limit(50)
-            .all(),
-            "generation_jobs": job_rows,
-            "job_page": job_page,
-            "job_pages": job_pages,
-            "job_total": job_total,
-            "events": session.query(AuditEvent)
-            .order_by(AuditEvent.created_at.desc())
-            .limit(60)
-            .all(),
-        },
-    )

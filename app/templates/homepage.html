@@ -5,24 +5,7 @@
 
 {% block content %}
 <div class="list-shell">
-<nav class="list-menu" aria-label="{{ translate('Tracks and registries') }}">
-  <h2>{{ translate('Catalog') }}</h2>
-  <ul><li><a class="list-menu-item" href="/" aria-current="page"><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Tracks') }}</span></a></li></ul>
-  <h2>{{ translate('Playlists') }}</h2>
-  <ul>
-    {% for collection in collections %}<li><a class="list-menu-item" href="/raccolte#collection-{{ collection.id }}"><svg aria-hidden="true"><use href="/static/icons.svg#list"></use></svg><span class="name">{{ collection.title }}</span><span class="count">{{ collection.track_ids|length }}</span></a></li>{% endfor %}
-    <li><a class="list-menu-item is-add" href="/raccolte/nuova"><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg><span class="name">{{ translate('New playlist') }}</span></a></li>
-  </ul>
-  <h2>{{ translate('Registries') }}</h2>
-  <ul>
-    <li><a class="list-menu-item" href="/artisti"><svg aria-hidden="true"><use href="/static/icons.svg#user"></use></svg><span class="name">{{ translate('Artists') }}</span></a></li>
-    <li><a class="list-menu-item" href="/anagrafiche/etichette"><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Labels') }}</span></a></li>
-    <li><a class="list-menu-item" href="/anagrafiche/distributori"><svg aria-hidden="true"><use href="/static/icons.svg#spark"></use></svg><span class="name">{{ translate('Distributors') }}</span></a></li>
-    <li><a class="list-menu-item" href="/anagrafiche/enti"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Deposit bodies') }}</span></a></li>
-  </ul>
-  <ul class="list-menu-end"><li><a class="list-menu-item" href="/archivio"><svg aria-hidden="true"><use href="/static/icons.svg#archive"></use></svg><span class="name">{{ translate('Archive') }}</span></a></li></ul>
-  <div data-vue-island="command-palette"></div>
-</nav>
+{% with menu_current='tracks', menu_page=true, menu_playlists=collections %}{% include "_list_menu.html" %}{% endwith %}
 <div id="homepage" data-track-count="{{ result.rows|length }}">
   <div id="homepage-message" role="status" aria-live="polite"></div>
   <div class="catalog-head">
@@ -60,7 +43,7 @@
   <ol class="track-rows" data-track-rows>
     {% for row in result.rows %}{% set item = listen[row.track.id] %}{% set title = row.track.title %}
     <li class="track-row{{ ' is-closed' if row.track.closed_at }}" data-track-row="{{ row.track.id }}">
-      {% if item.audio_url %}<button type="button" class="row-play" data-row-play data-play-url="{{ item.audio_url }}" data-play-title="{{ title }}" data-play-artist="{{ item.artist }}" aria-label="{{ translate_format('Listen: {title}', {'title': title}) }}" data-label-play="{{ translate_format('Listen: {title}', {'title': title}) }}" data-label-pause="{{ translate_format('Pause: {title}', {'title': title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>
+      {% if item.audio_url %}<button type="button" class="row-play" data-row-play data-play-url="{{ item.audio_url }}" data-play-title="{{ title }}" data-play-artist="{{ item.artist }}" data-play-artwork="{{ item.artwork_url or '' }}" aria-label="{{ translate_format('Listen: {title}', {'title': title}) }}" data-label-play="{{ translate_format('Listen: {title}', {'title': title}) }}" data-label-pause="{{ translate_format('Pause: {title}', {'title': title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>
       {% else %}<button type="button" class="row-play" disabled aria-label="{{ translate_format('{title}: no master to listen to yet', {'title': title}) }}" title="{{ translate('No master to listen to yet') }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>{% endif %}
       <a class="row-cover" href="/brani/{{ row.track.id }}" tabindex="-1" aria-hidden="true">{% if row.has_cover %}<img src="/api/tracks/{{ row.track.id }}/artwork?thumbnail=1&amp;v={{ row.track.updated_at.timestamp()|int }}" width="96" height="96" alt="" loading="{{ 'eager' if loop.index <= 8 else 'lazy' }}">{% else %}<span class="cover-empty"><svg><use href="/static/icons.svg#music"></use></svg></span>{% endif %}</a>
       <div class="track-heading"><h2><a href="/brani/{{ row.track.id }}" data-row-link>{{ title }}</a></h2><p>{{ row.track.catalog.artist or translate('Artist to be set') }}{% if row.track.catalog.version %} · {{ row.track.catalog.version }}{% endif %}</p></div>
@@ -81,9 +64,10 @@
   <nav class="pagination" aria-label="{{ translate('Pagination') }}">{% if result.page > 1 %}<a href="{{ page_url(pagina=result.page - 1) }}">← {{ translate('Previous') }}</a>{% endif %}<span>{{ translate_format('Page {page} of {pages} · 1 track' if result.total == 1 else 'Page {page} of {pages} · {total} tracks', {'page': result.page, 'pages': result.pages, 'total': result.total}) }}</span>{% if result.page < result.pages %}<a href="{{ page_url(pagina=result.page + 1) }}">{{ translate('Next page') }} →</a>{% endif %}</nav>
   <aside class="collection-player list-player" data-list-player hidden aria-label="{{ translate('Player') }}"><span class="list-player-now"><small>{{ translate('Now playing') }}</small><strong data-list-player-title></strong><span data-list-player-artist></span></span>
     <div class="queue-controls">
-      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled>⏮</button>
+      <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
       <audio controls preload="none" data-list-player-audio></audio>
-      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled>⏭</button>
+      <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
+      {% include "_repeat_button.html" %}
     </div>
     <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
   </aside>

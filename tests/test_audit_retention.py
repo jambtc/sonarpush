@@ -5,13 +5,17 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import insert
 
 from app.config import get_settings
 from app.models import AuditEvent
 from app.services import audit_retention
 
+# Un evento sensibile vero: gli altri non arrivano piu' nel database (SIP-0087).
+KIND = "auth.login"
 
-def _event(session, when: datetime, kind: str = "prova") -> AuditEvent:
+
+def _event(session, when: datetime, kind: str = KIND) -> AuditEvent:
     row = AuditEvent(kind=kind, subject="x", detail="")
     session.add(row)
     session.flush()
@@ -61,7 +65,7 @@ def test_it_stops_at_the_batch_and_leaves_the_rest(db_session, retention, monkey
         _event(db_session, datetime.now(UTC) - timedelta(days=30 * 30))
     assert audit_retention.purge(db_session)["removed"] == 2
     db_session.commit()
-    remaining = db_session.query(AuditEvent).filter(AuditEvent.kind == "prova").count()
+    remaining = db_session.query(AuditEvent).filter(AuditEvent.kind == KIND).count()
     assert remaining == 3
 
 
@@ -72,6 +76,45 @@ def test_a_second_pass_takes_the_next_block(db_session, retention, monkeypatch):
     audit_retention.purge(db_session)
     db_session.commit()
     assert audit_retention.purge(db_session)["removed"] == 1
+
+
+# ── eventi non sensibili già salvati (SIP-0087) ──────────────────────────────────
+
+
+def _legacy_routine_event(session) -> int:
+    """Scritto senza passare dall'ORM, come quelli salvati prima del filtro."""
+    return session.execute(
+        insert(AuditEvent)
+        .values(kind="archive.uploaded", subject="media:1", detail="")
+        .returning(AuditEvent.id)
+    ).scalar_one()
+
+
+def test_a_saved_routine_event_goes_at_any_age(db_session, retention):
+    routine = _legacy_routine_event(db_session)
+    fresh = _event(db_session, datetime.now(UTC) - timedelta(days=1))
+    result = audit_retention.purge(db_session)
+    db_session.commit()
+    assert result["removed"] == 1
+    assert db_session.get(AuditEvent, routine) is None
+    assert db_session.get(AuditEvent, fresh.id) is not None
+
+
+def test_routine_events_go_even_with_retention_off(db_session, monkeypatch):
+    monkeypatch.setattr(get_settings(), "sp_audit_retention_months", 0)
+    routine = _legacy_routine_event(db_session)
+    result = audit_retention.purge(db_session)
+    db_session.commit()
+    assert result["removed"] == 1 and result["cutoff"] is None
+    assert db_session.get(AuditEvent, routine) is None
+    trace = db_session.query(AuditEvent).filter(AuditEvent.kind == "audit.purged").one()
+    assert trace.subject == "routine"
+
+
+def test_the_default_retention_is_twelve_months():
+    from app.config import Settings
+
+    assert Settings.model_fields["sp_audit_retention_months"].default == 12
 
 
 # ── traccia ─────────────────────────────────────────────────────────────────
