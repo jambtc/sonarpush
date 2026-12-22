@@ -1,4 +1,5 @@
 // Track list rows: keyboard shortcuts and the list player (SIP-0084).
+import { offlineSource } from './offline.js'
 
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
 
@@ -44,6 +45,7 @@ export function initTrackRows(root, win = window) {
   const artistOut = root.querySelector('[data-list-player-artist]')
   if (!audio) return null
   let current = null
+  let playingLocal = false
   let advancedAtBoundary = false
   const previous = bar.querySelector('[data-player-previous]')
   const next = bar.querySelector('[data-player-next]')
@@ -149,7 +151,13 @@ export function initTrackRows(root, win = window) {
     try {
       if (win.navigator?.audioSession) win.navigator.audioSession.type = 'playback'
     } catch { /* Native playback also works without Audio Session support. */ }
-    audio.src = button.dataset.playUrl
+    // A track saved on the phone plays from there (SIP-0094).
+    const trackId = button.dataset.trackId
+      || button.closest('[data-track-row]')?.dataset.trackRow
+      || button.closest('[data-track-id]')?.dataset.trackId
+    const local = offlineSource(trackId, win)
+    playingLocal = Boolean(local)
+    audio.src = local || button.dataset.playUrl
     if (bar) bar.hidden = false
     if (titleOut) titleOut.textContent = button.dataset.playTitle || ''
     if (artistOut) artistOut.textContent = button.dataset.playArtist || ''
@@ -228,6 +236,7 @@ export function initTrackRows(root, win = window) {
       const button = doc.createElement('button')
       button.type = 'button'
       button.dataset.playUrl = track.audio_url
+      button.dataset.trackId = String(track.id ?? '')
       button.dataset.playTitle = track.title || ''
       button.dataset.playArtist = track.artist || ''
       button.dataset.playArtwork = track.artwork_url || ''
@@ -269,6 +278,13 @@ export function initTrackRows(root, win = window) {
       advancedAtBoundary = true
       move(1)
     }
+  }, options)
+  // A local copy that cannot be read falls back to the server.
+  audio.addEventListener('error', () => {
+    if (!playingLocal || !current?.dataset.playUrl) return
+    playingLocal = false
+    audio.src = current.dataset.playUrl
+    resume()
   }, options)
   audio.addEventListener('ended', () => {
     // A queued event from the previous source must not skip the new one.

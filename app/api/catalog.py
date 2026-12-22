@@ -2106,6 +2106,35 @@ def listen_media(
     return _compressed_audio(request, session, media, path, "ascolto")
 
 
+@router.get("/api/catalog/media/{media_id}/lossless")
+def lossless_media(
+    media_id: int,
+    session: Session = Depends(get_session),
+):
+    """FLAC copy of a master to save on the phone (SIP-0094).
+
+    Made on request and deleted once sent: nothing stays on the server.
+    """
+    media = get(session, TrackMedia, media_id)
+    try:
+        path = audio_preview.lossless_copy(media)
+    except audio_preview.AudioPreviewError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    title_prefix = Path(
+        mp3_export.safe_filename("", get(session, Track, media.track_id).title)
+    ).stem
+    return FileResponse(
+        path,
+        media_type=audio_preview.LOSSLESS_CONTENT_TYPE,
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'inline; filename="{title_prefix}-lossless.flac"',
+            "X-Content-Type-Options": "nosniff",
+        },
+        background=BackgroundTask(path.unlink, missing_ok=True),
+    )
+
+
 def _compressed_audio(
     request: Request, session: Session, media: TrackMedia, path: Path, label: str
 ) -> StreamingResponse:

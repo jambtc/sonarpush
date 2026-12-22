@@ -18,6 +18,7 @@ import fcntl
 import hashlib
 import os
 import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -31,9 +32,12 @@ from app.services import media_metadata, process
 from app.services import track_archive as archive
 
 BITRATE_KBPS = 128
-LISTEN_BITRATE_KBPS = 192
+# Streaming from the list and playlists: Spotify's "very high" level.
+LISTEN_BITRATE_KBPS = 320
 LISTEN_PREFIX = "listen-"
 CONTENT_TYPE = "audio/mpeg"
+# Saved on the phone to judge the master before release (SIP-0094): lossless.
+LOSSLESS_CONTENT_TYPE = "audio/flac"
 # Un giro del worker parte ogni minuto: oltre questo tempo non ne comincia
 # un'altra, cosi' il giro dopo trova la strada libera.
 SWEEP_BUDGET_SECONDS = 40.0
@@ -167,6 +171,63 @@ def listening_copy(media: TrackMedia) -> Path:
     target = listening_path(media)
     if not listening_ready(media):
         _encode(media, target, LISTEN_BITRATE_KBPS)
+    return target
+
+
+# ── copia senza perdita da salvare sul telefono (SIP-0094) ───────────────────
+
+
+def needs_lossless_copy(media: TrackMedia) -> bool:
+    """FLAC and MP3 masters are saved as they are; the rest becomes FLAC."""
+    return media.content_type.startswith("audio/") and media.content_type not in (
+        LOSSLESS_CONTENT_TYPE,
+        CONTENT_TYPE,
+    )
+
+
+def lossless_copy(media: TrackMedia) -> Path:
+    """A FLAC copy of the master, bit for bit, in a temporary file.
+
+    It is not kept on the server: the caller deletes it once sent. FLAC
+    keeps sample rate and bit depth, so a 24-bit master stays 24-bit.
+    """
+    if media.role != "master" or not needs_lossless_copy(media):
+        raise AudioPreviewError(
+            "Copia senza perdita disponibile solo per i master audio."
+        )
+    if not archive.available(media):
+        raise AudioPreviewError("File non disponibile.")
+    handle, name = tempfile.mkstemp(prefix="sonarpush-lossless-", suffix=".flac")
+    os.close(handle)
+    target = Path(name)
+    try:
+        result = process.run(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-nostats",
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(archive.media_path(media)),
+                "-map",
+                "0:a:0",
+                *media_metadata.STRIP_OPTIONS,
+                "-c:a",
+                "flac",
+                str(target),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode or target.stat().st_size == 0:
+            raise AudioPreviewError("Creazione della copia senza perdita fallita.")
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    os.chmod(target, 0o600)
     return target
 
 

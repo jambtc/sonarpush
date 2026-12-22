@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initTrackRows } from './track-rows.js'
+import { savedTracks } from './offline.js'
 
 function row(id, url) {
   const play = url
@@ -328,6 +329,32 @@ it('does not interpret a lock-screen seek or manual track change as a loop', () 
   actions.nexttrack()
   tick(0)
   expect(audio.getAttribute('src')).toBe('/c.wav')
+})
+
+describe('tracks saved on the phone (SIP-0094)', () => {
+  afterEach(() => savedTracks.clear())
+
+  it('plays a saved track from the phone and falls back to the server', () => {
+    const root = page()
+    savedTracks.add('1')
+    api = initTrackRows(root, { navigator: { serviceWorker: { controller: {} } } })
+    const audio = root.querySelector('audio')
+    root.querySelector('[data-track-row="1"] [data-row-play]').click()
+    expect(audio.getAttribute('src')).toBe('/__offline__/audio/1')
+    audio.dispatchEvent(new Event('error'))
+    expect(audio.getAttribute('src')).toBe('/a.wav')
+    // Not saved: straight from the server.
+    root.querySelector('[data-track-row="3"] [data-row-play]').click()
+    expect(audio.getAttribute('src')).toBe('/c.wav')
+  })
+
+  it('uses the server when no service worker controls the page', () => {
+    const root = page()
+    savedTracks.add('1')
+    api = initTrackRows(root, { navigator: {} })
+    root.querySelector('[data-track-row="1"] [data-row-play]').click()
+    expect(root.querySelector('audio').getAttribute('src')).toBe('/a.wav')
+  })
 })
 
 describe('previous and repeat', () => {

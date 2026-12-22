@@ -114,7 +114,7 @@ def test_copy_is_not_the_stem_preview(db_session, user, track, archive_env):
     """Bitrate e nome diversi: la via degli stem (SIP-0040) non cambia."""
     master = _master(db_session, user, track)
     assert audio_preview.listening_path(master) != audio_preview.cached_path(master)
-    assert audio_preview.LISTEN_BITRATE_KBPS == 192
+    assert audio_preview.LISTEN_BITRATE_KBPS == 320
 
 
 def test_only_masters_get_a_copy(db_session, user, track, archive_env):

@@ -218,6 +218,22 @@ def listening_url(master: TrackMedia | None) -> str | None:
     return f"/api/catalog/media/{master.id}/preview"
 
 
+def offline_url(master: TrackMedia | None) -> str | None:
+    """What the phone saves to judge the master before release (SIP-0094).
+
+    Lossless: a FLAC copy made on request, or the master itself when it is
+    already FLAC or MP3. The address carries the master id, so a new master
+    means a new copy to save.
+    """
+    if master is None or not track_archive.available(master):
+        return None
+    if audio_preview.needs_lossless_copy(master):
+        return f"/api/catalog/media/{master.id}/lossless"
+    if master.content_type.startswith("audio/"):
+        return f"/api/catalog/media/{master.id}/preview"
+    return None
+
+
 def artwork_url(track: Track) -> str | None:
     """Miniatura quadrata per la schermata di blocco e l'auto (SIP-0089).
 
@@ -239,6 +255,7 @@ def track_payload(session: Session, track: Track) -> dict:
         "artist": str((track.catalog or {}).get("artist") or ""),
         "duration": duration,
         "audio_url": listening_url(master),
+        "offline_url": offline_url(master),
         "artwork_url": artwork_url(track),
     }
 
