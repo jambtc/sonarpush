@@ -40,6 +40,23 @@ async function readAll(response, onProgress) {
   return new Blob(chunks, { type: response.headers.get('content-type') || 'audio/flac' })
 }
 
+// Signing out takes the saved tracks off the phone first (SIP-0095): they
+// are unreleased masters. Signing out still happens if that fails.
+export function initLogoutCleanup(doc = document, win = window) {
+  const forms = [...doc.querySelectorAll('form[action="/logout"]')]
+  for (const form of forms) {
+    form.addEventListener('submit', async (event) => {
+      if (form.dataset.offlineCleared) return
+      event.preventDefault()
+      try { await win.caches?.delete(OFFLINE_CACHE) } catch { /* Sign out anyway. */ }
+      savedTracks.clear()
+      form.dataset.offlineCleared = 'true'
+      form.submit()
+    })
+  }
+  return forms.length
+}
+
 export function initOffline(doc = document, win = window, fetcher = win.fetch?.bind(win)) {
   const buttons = [...doc.querySelectorAll('[data-offline-save]')]
   if (!buttons.length) return null

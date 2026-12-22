@@ -5,7 +5,8 @@
 {% macro current(key) %}{% if menu_current == key %} aria-current="{{ 'page' if menu_page else 'true' }}"{% endif %}{% endmacro %}
 <nav class="list-menu" aria-label="{{ translate('Tracks and registries') }}">
   <h2>{{ translate('Catalog') }}</h2>
-  <ul><li><a class="list-menu-item" href="/"{{ current('tracks') }}><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Tracks') }}</span></a></li></ul>
+  <ul><li><a class="list-menu-item" href="/"{{ current('tracks') }}><svg aria-hidden="true"><use href="/static/icons.svg#music"></use></svg><span class="name">{{ translate('Tracks') }}</span></a></li>
+    <li><a class="list-menu-item" href="/scaricati"><svg aria-hidden="true"><use href="/static/icons.svg#download"></use></svg><span class="name">{{ translate('Downloads') }}</span></a></li></ul>
   <h2>{{ translate('Playlists') }}</h2>
   <ul>
     {% for collection in menu_playlists or [] %}<li><a class="list-menu-item" href="/raccolte#collection-{{ collection.id }}"><svg aria-hidden="true"><use href="/static/icons.svg#list"></use></svg><span class="name">{{ collection.title }}</span><span class="count">{{ collection.track_ids|length }}</span></a></li>{% endfor %}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initOffline, OFFLINE_CACHE, offlineSource, recordKey, savedTracks } from './offline.js'
+import { initLogoutCleanup, initOffline, OFFLINE_CACHE, offlineSource, recordKey, savedTracks } from './offline.js'
 
 function page(url = '/api/catalog/media/7/listen', artwork = '/api/tracks/3/artwork?thumbnail=1&v=1') {
   document.body.innerHTML = `
@@ -148,6 +148,32 @@ describe('save for offline listening', () => {
     button.click()
     await vi.waitFor(() => expect(button.dataset.offlineState).toBe('idle'))
     expect(offlineSource(3, controlled)).toBeNull()
+  })
+
+  it('signs out only after taking the saved tracks off the phone', async () => {
+    document.body.innerHTML = '<form action="/logout" method="post"><button>Esci</button></form>'
+    const form = document.querySelector('form')
+    const submit = vi.spyOn(form, 'submit').mockImplementation(() => {})
+    const order = []
+    const caches = { delete: vi.fn(async (name) => { order.push(`delete ${name}`); return true }) }
+    submit.mockImplementation(() => order.push('submit'))
+    savedTracks.add('3')
+    expect(initLogoutCleanup(document, { caches })).toBe(1)
+    const event = new Event('submit', { cancelable: true })
+    form.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    expect(order).toEqual([`delete ${OFFLINE_CACHE}`, 'submit'])
+    expect(savedTracks.size).toBe(0)
+  })
+
+  it('signs out even when the saved tracks cannot be removed', async () => {
+    document.body.innerHTML = '<form action="/logout" method="post"></form>'
+    const form = document.querySelector('form')
+    const submit = vi.spyOn(form, 'submit').mockImplementation(() => {})
+    initLogoutCleanup(document, { caches: { delete: vi.fn(async () => { throw new Error('busy') }) } })
+    form.dispatchEvent(new Event('submit', { cancelable: true }))
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
   })
 
   it('hides the arrow where the browser cannot keep files', () => {

@@ -189,6 +189,13 @@ service worker non svuota ai rilasci. Un brano salvato suona dal telefono:
 il service worker lo serve da `/__offline__/audio/{id}`, anche a
 intervalli, senza passare dal server.
 
+La pagina `/scaricati` (SIP-0095) elenca i brani salvati leggendo solo
+Cache Storage: non chiede niente al server, quindi non richiede l'accesso.
+Il service worker la conserva con i file che usa a ogni installazione e a
+ogni visita, e la serve senza rete; le altre pagine, senza rete, rimandano
+li'. All'uscita dall'account la pagina cancella i brani salvati prima di
+inviare il modulo di logout.
+
 ## Audit (SIP-0015, SIP-0087)
 
 Nella tabella `audit_events` entrano solo le operazioni sensibili elencate in
