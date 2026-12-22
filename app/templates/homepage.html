@@ -67,6 +67,7 @@
       <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
       <audio controls preload="none" data-list-player-audio></audio>
       <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
+      {% include "_repeat_button.html" %}
     </div>
     <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
   </aside>

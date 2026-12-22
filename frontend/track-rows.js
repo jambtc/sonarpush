@@ -11,6 +11,19 @@ function setIcon(button, name) {
   if (use) use.setAttribute('href', `/static/icons.svg#${name}`)
 }
 
+// Previous restarts the track once it has played this long (seconds).
+export const RESTART_AFTER = 3
+// One button, three states in sequence: off, repeat track, repeat all.
+export const REPEAT_MODES = ['off', 'one', 'all']
+const REPEAT_KEY = 'sonarpush.repeat'
+
+function storedRepeat(win) {
+  try {
+    const saved = win.localStorage?.getItem(REPEAT_KEY)
+    return REPEAT_MODES.includes(saved) ? saved : 'off'
+  } catch { return 'off' }
+}
+
 export function initTrackRows(root, win = window) {
   if (!root) return null
   const sort = root.querySelector('select[name="ordina"]')
@@ -34,6 +47,8 @@ export function initTrackRows(root, win = window) {
   let advancedAtBoundary = false
   const previous = bar.querySelector('[data-player-previous]')
   const next = bar.querySelector('[data-player-next]')
+  const repeatButton = bar.querySelector('[data-player-repeat]')
+  let repeat = storedRepeat(win)
   const nav = win.navigator
   const mediaSession = nav?.mediaSession
   const iosApp = nav?.standalone === true || (
@@ -48,14 +63,48 @@ export function initTrackRows(root, win = window) {
     const buttons = playable()
     const index = buttons.indexOf(current)
     if (index < 0) return null
-    return buttons[collections ? (index + delta + buttons.length) % buttons.length : index + delta]
+    // Off stops at either end; repeat track and repeat all wrap around.
+    return buttons[repeat === 'off' ? index + delta : (index + delta + buttons.length) % buttons.length]
   }
 
   // In an installed iOS app WebKit can suspend playback between sources.
   // Keep the native player running across the boundary, never cut the tail.
   function syncLoop() {
-    if (!iosApp) return
+    // Repeat track is the native loop: it keeps going in the background too.
+    if (repeat === 'one') { audio.loop = true; return }
+    if (!iosApp) { audio.loop = false; return }
     audio.loop = doc.hidden && !audio.paused && Boolean(neighbor(1))
+  }
+
+  // Near the start, previous goes to the track before; later, back to the start.
+  function back() {
+    if (!current) return
+    const target = audio.currentTime >= RESTART_AFTER ? null : neighbor(-1)
+    if (target) { start(target); return }
+    lastPosition = 0
+    audio.currentTime = 0
+    if (audio.paused) resume()
+  }
+
+  function paintRepeat() {
+    if (!repeatButton) return
+    const playlist = collections || Boolean(current?.closest('[data-sheet-queue]'))
+    const label = repeat === 'all' && !playlist ? 'allList' : repeat
+    repeatButton.dataset.repeat = repeat
+    repeatButton.setAttribute('aria-pressed', String(repeat !== 'off'))
+    const text = repeatButton.dataset[`label${label[0].toUpperCase()}${label.slice(1)}`]
+    if (text) {
+      repeatButton.setAttribute('aria-label', text)
+      repeatButton.title = text
+    }
+    setIcon(repeatButton, repeat === 'one' ? 'repeat-one' : 'repeat')
+  }
+
+  function cycleRepeat() {
+    repeat = REPEAT_MODES[(REPEAT_MODES.indexOf(repeat) + 1) % REPEAT_MODES.length]
+    try { win.localStorage?.setItem(REPEAT_KEY, repeat) } catch { /* Private mode. */ }
+    syncLoop()
+    paint()
   }
 
   function move(delta) {
@@ -76,8 +125,9 @@ export function initTrackRows(root, win = window) {
 
   function paint() {
     const on = Boolean(current && audio && !audio.paused)
-    if (previous) previous.disabled = !neighbor(-1)
+    if (previous) previous.disabled = !current
     if (next) next.disabled = !neighbor(1)
+    paintRepeat()
     list.querySelectorAll('[data-row-play][data-play-url]').forEach((button) => {
       const mine = button === current
       const playing = mine && on
@@ -94,7 +144,7 @@ export function initTrackRows(root, win = window) {
   function start(button) {
     if (!audio || !button?.dataset.playUrl) return
     lastPosition = 0
-    audio.loop = false
+    audio.loop = repeat === 'one'
     current = button
     try {
       if (win.navigator?.audioSession) win.navigator.audioSession.type = 'playback'
@@ -142,7 +192,7 @@ export function initTrackRows(root, win = window) {
   const handlers = {
     play: () => { if (current) resume() },
     pause: () => audio.pause(),
-    previoustrack: () => move(-1),
+    previoustrack: () => back(),
     nexttrack: () => move(1),
   }
   if (iosApp) {
@@ -189,6 +239,8 @@ export function initTrackRows(root, win = window) {
   win.addEventListener?.('sonarpush:play-queue', playQueue, options)
   previous?.addEventListener('click', handlers.previoustrack, options)
   next?.addEventListener('click', handlers.nexttrack, options)
+  repeatButton?.addEventListener('click', cycleRepeat, options)
+  paintRepeat()
   audio.addEventListener('play', () => {
     syncLoop()
     const warning = bar.querySelector('[data-player-warning]')
@@ -204,6 +256,7 @@ export function initTrackRows(root, win = window) {
   audio.addEventListener('timeupdate', () => {
     if (!doc.hidden || audio.paused || audio.seeking || !Number.isFinite(audio.duration)) return
     if (audio.loop) {
+      if (repeat === 'one') return
       // A looping element does not emit ended. Detect its return to the start.
       const position = audio.currentTime
       const edge = Math.min(3, audio.duration / 3)

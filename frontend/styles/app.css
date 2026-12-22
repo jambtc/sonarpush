@@ -1447,7 +1447,9 @@ a.row-next:hover { color: var(--brand); }
   #file .studio-source button { flex-grow: 1; }
   #file .eq-presets { display: grid; grid-template-columns: minmax(0,1fr); }
 }
-.queue-controls { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; gap: 6px; min-width: 0; }
+.queue-controls { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px 44px; align-items: center; gap: 6px; min-width: 0; }
+.queue-controls [data-player-repeat] { color: var(--muted); }
+.queue-controls [data-player-repeat][aria-pressed="true"] { color: var(--brand); background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .queue-controls .ghost { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; }
 .queue-controls .ghost svg { width: 18px; height: 18px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .queue-controls button:disabled { opacity: .4; }
