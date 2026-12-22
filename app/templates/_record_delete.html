@@ -1,0 +1,9 @@
+{#- Deleting sits apart from the facts, and says why it is blocked
+    (SIP-0100). Expects `record` with name, usage, attr, id, after. -#}
+<div class="record-danger">
+  <div>
+    <strong>{{ translate('Delete') }}</strong>
+    <p>{% if record.usage %}{{ translate_format('Used by {count} tracks: it cannot be deleted.', {'count': record.usage}) if record.usage != 1 else translate('Used by 1 track: it cannot be deleted.') }}{% else %}{{ translate('No track uses it, so it can be deleted.') }}{% endif %}</p>
+  </div>
+  <button type="button" class="button button-ghost button-danger" {{ record.attr }}="{{ record.id }}" data-after="{{ record.after }}" aria-label="{{ translate_format('Delete {name}', {'name': record.name}) }}" {{ 'disabled' if record.usage }}>{{ translate('Delete') }}</button>
+</div>

@@ -12,35 +12,32 @@
     <div>
       <nav class="crumbs" aria-label="{{ translate('Breadcrumb') }}"><a href="/artisti">{{ translate('Artists') }}</a><span aria-hidden="true">›</span></nav>
       <h1>{{ profile.name }}</h1>
-      <p class="catalog-summary">{{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }} con questo profilo.</p>
+      <p class="catalog-summary">{{ translate('1 track with this profile') if profile.track_count == 1 else translate_format('{count} tracks with this profile', {'count': profile.track_count}) }}</p>
     </div>
     <button type="button" class="button button-primary" data-artist-edit>{{ translate('Edit') }}</button>
   </div>
 
   {# Si legge, e si modifica quando lo si chiede (SIP-0053): i dati di un
      profilo non devono stare dentro caselle modificabili per essere letti. #}
-  <section class="panel artist-read" data-artist-read>
-    <dl class="artist-facts">
-      <div><dt>Nome</dt><dd>{{ profile.name }}</dd></div>
-      <div><dt>Presenza negli store</dt><dd>{% if profile.existing_on_stores is none %}<span class="muted">da dichiarare</span>{% elif profile.existing_on_stores %}Profilo già esistente{% else %}Prima pubblicazione{% endif %}</dd></div>
-      <div><dt>Brani</dt><dd>{{ profile.track_count }}</dd></div>
+  {#- Read as rows like the lists, without repeating the title (SIP-0100). -#}
+  {% set record = {'name': profile.name, 'usage': profile.track_count, 'attr': 'data-delete-artist', 'id': profile.id, 'after': '/artisti'} %}
+  <section class="record" data-artist-read aria-label="{{ translate('Details') }}">
+    <dl class="record-facts">
+      <div><dt>{{ translate('On the stores') }}</dt><dd>{% if profile.existing_on_stores is none %}<span class="state state-pending">{{ translate('To be declared') }}</span>{% elif profile.existing_on_stores %}<span class="state state-accepted">{{ translate('Profile already there') }}</span>{% else %}<span class="state state-draft">{{ translate('First release') }}</span>{% endif %}</dd></div>
+      {% for key, label in platforms.items() if profile.links.get(key) %}
+      <div><dt>{{ label }}</dt><dd><a href="{{ profile.links[key] }}" rel="noopener noreferrer" target="_blank">{{ profile.links[key] }}</a></dd></div>
+      {% else %}
+      <div><dt>{{ translate('Official links') }}</dt><dd><span class="muted">{{ translate('None yet') }}</span></dd></div>
+      {% endfor %}
+      <div><dt>{{ translate('Internal notes') }}</dt><dd class="record-note">{% if profile.notes %}{{ profile.notes }}{% else %}<span class="muted">{{ translate('None') }}</span>{% endif %}</dd></div>
     </dl>
-    <h3>Collegamenti ufficiali</h3>
-    {% set present = platforms.items()|selectattr('0', 'in', profile.links)|list %}
-    <ul class="artist-links">
-      {% for key, label in platforms.items() %}{% if profile.links.get(key) %}
-      <li><span>{{ label }}</span><a href="{{ profile.links[key] }}" rel="noopener noreferrer" target="_blank">{{ profile.links[key] }}</a></li>
-      {% endif %}{% endfor %}
-    </ul>
-    {% if not profile.links.values()|select|list %}<p class="empty">Nessun collegamento indicato.</p>{% endif %}
-    {% if profile.notes %}<h3>Note interne</h3><p>{{ profile.notes }}</p>{% endif %}
-    <div class="inline"><button type="button" class="button button-ghost" data-delete-artist="{{ profile.id }}" data-after="/artisti" {{ 'disabled' if profile.track_count }}>Elimina profilo</button>{% if profile.track_count %}<span class="sub">Usato da {{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }}: non si elimina.</span>{% endif %}</div>
+    {% include "_record_delete.html" %}
   </section>
 
-  <section class="panel" data-artist-editor hidden>
-    <form class="catalog-grid" data-artist-form data-profile-id="{{ profile.id }}" data-after="/artisti/{{ profile.id }}">
+  <section class="record" data-artist-editor hidden aria-label="{{ translate('Edit') }}">
+    <form class="catalog-grid record-form" data-artist-form data-profile-id="{{ profile.id }}" data-after="/artisti/{{ profile.id }}">
       {% include "_artist_fields.html" %}
-      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Salva</button><button type="button" class="button button-ghost" data-artist-cancel>Annulla</button></div>
+      <div class="record-actions"><button type="submit" class="button button-primary">{{ translate('Save') }}</button><button type="button" class="button button-ghost" data-artist-cancel>{{ translate('Cancel') }}</button></div>
     </form>
   </section>
 </div>

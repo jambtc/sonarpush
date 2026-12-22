@@ -57,6 +57,7 @@ from app.services import (
     cover_adapt,
     derivative_origin,
     eq_mastering,
+    image_channels,
     loudness,
     mastering,
     mp3_export,
@@ -728,6 +729,8 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         # I codici tutti insieme, come tabella di valori (SIP-0058).
         "codes": codes_for(session, track, release_items),
         "jobs": job_rows,
+        # What each channel needs from the images, side by side (SIP-0101).
+        "image_channels": image_channels.rows(media, catalog_state.canvas_skip_reason),
         # Which master each material came from, and if it is still active
         # (SIP-0098).
         "master_origins": derivative_origin.masters(media),

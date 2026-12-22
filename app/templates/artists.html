@@ -10,7 +10,7 @@
   <div id="artist-message" role="status" aria-live="polite"></div>
   <div class="catalog-head">
     <div><h1>{{ translate('Artists') }}</h1>
-    <p class="catalog-summary">{{ translate('One profile, reused by every track and delivery.') }}</p></div>
+    <p class="catalog-summary">{% if profiles %}{{ translate('1 profile') if profiles|length == 1 else translate_format('{count} profiles', {'count': profiles|length}) }} · {% endif %}{{ translate('One profile, reused by every track and delivery.') }}</p></div>
     <a class="button button-primary" href="/artisti/nuovo"><svg><use href="/static/icons.svg#plus"></use></svg>{{ translate('New artist') }}</a>
   </div>
   {% if profiles %}
@@ -18,13 +18,13 @@
     {% for profile in profiles %}
     <li class="registry-row">
       <a class="registry-row-link" href="/artisti/{{ profile.id }}">{{ profile.name }}</a>
-      <span class="state {{ 'state-accepted' if profile.existing_on_stores else 'state-pending' }}">{% if profile.existing_on_stores is none %}Da dichiarare{% elif profile.existing_on_stores %}Già sugli store{% else %}Prima pubblicazione{% endif %}</span>
-      <span class="registry-count">{{ profile.track_count }} bran{{ 'o' if profile.track_count == 1 else 'i' }}</span>
+      {% if profile.existing_on_stores is none %}<span class="state state-pending">{{ translate('To be declared') }}</span>{% elif profile.existing_on_stores %}<span class="state state-accepted">{{ translate('Profile already there') }}</span>{% else %}<span class="state state-draft">{{ translate('First release') }}</span>{% endif %}
+      <span class="registry-count">{{ translate('1 track') if profile.track_count == 1 else translate_format('{count} tracks', {'count': profile.track_count}) }}</span>
       <svg class="registry-go" aria-hidden="true"><use href="/static/icons.svg#chevron-right"></use></svg>
     </li>
     {% endfor %}
   </ol>
-  {% else %}<section class="empty-stage"><h2>Nessun profilo artista</h2><p>Creane uno, poi selezionalo nella scheda dei brani.</p><p><a class="button button-primary" href="/artisti/nuovo">{{ translate('New artist') }}</a></p></section>{% endif %}
+  {% else %}<section class="empty-stage"><span class="empty-art"><svg aria-hidden="true"><use href="/static/icons.svg#user"></use></svg></span><h2>{{ translate('No artist profile yet') }}</h2><p>{{ translate('Create one, then pick it in the track page.') }}</p><a class="button button-primary" href="/artisti/nuovo"><svg aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>{{ translate('New artist') }}</a></section>{% endif %}
 </div>
 </div>
 {% endblock %}

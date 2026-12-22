@@ -15,10 +15,10 @@
       <p class="catalog-summary">{{ translate('One profile, reused by every track and delivery.') }}</p>
     </div>
   </div>
-  <section class="panel">
-    <form class="catalog-grid" data-artist-form data-after="/artisti">
+  <section class="record" aria-label="{{ translate('New artist profile') }}">
+    <form class="catalog-grid record-form" data-artist-form data-after="/artisti">
       {% include "_artist_fields.html" %}
-      <div class="inline catalog-wide"><button type="submit" class="button button-primary">Crea profilo</button><a class="button button-ghost" href="/artisti">Annulla</a></div>
+      <div class="record-actions"><button type="submit" class="button button-primary">{{ translate('Create profile') }}</button><a class="button button-ghost" href="/artisti">{{ translate('Cancel') }}</a></div>
     </form>
   </section>
 </div>
