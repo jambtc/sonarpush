@@ -5,6 +5,7 @@ import { initUploadSurfaces } from './catalog-layout.js'
 import { initTrackRows } from './track-rows.js'
 import { initMidiStems } from './midi-stems.js'
 import { initMobileNav } from './mobile-nav.js'
+import { initOffline } from './offline.js'
 import './styles/app.css'
 
 window.addEventListener('sonarpush:navigate', (event) => {
@@ -25,5 +26,6 @@ document.querySelectorAll('[data-vue-island]').forEach((element) => {
 
 initTrackRows(document.querySelector('#homepage, #collections-workspace'))
 initMobileNav()
+initOffline()
 initUploadSurfaces()
 initMidiStems()

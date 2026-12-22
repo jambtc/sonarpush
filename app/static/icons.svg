@@ -26,4 +26,5 @@
   <symbol id="package" viewBox="0 0 24 24"><path d="m4 7 8-4 8 4v10l-8 4-8-4V7Zm0 0 8 4 8-4M12 11v10"/></symbol>
   <symbol id="link" viewBox="0 0 24 24"><path d="M10 14 8.5 15.5a4 4 0 0 1-5.5-5.5L6 7a4 4 0 0 1 5.5 0M14 10l1.5-1.5A4 4 0 0 1 21 14l-3 3a4 4 0 0 1-5.5 0M8 12h8"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
 </svg>

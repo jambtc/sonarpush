@@ -1,0 +1,4 @@
+{# Save for offline listening (SIP-0094). Expects `item` from track_payload. #}
+{% if item.offline_url %}<button type="button" class="offline-save" data-offline-save data-offline-state="idle" aria-pressed="false"
+  data-track-id="{{ item.id }}" data-offline-url="{{ item.offline_url }}" data-offline-artwork="{{ item.artwork_url or '' }}" data-offline-title="{{ item.title }}" data-offline-artist="{{ item.artist or '' }}"
+  aria-label="{{ translate_format('Save on this phone: {title}', {'title': item.title}) }}" title="{{ translate_format('Save on this phone: {title}', {'title': item.title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#download"></use></svg></button>{% else %}<span class="offline-save-empty" aria-hidden="true"></span>{% endif %}

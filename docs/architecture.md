@@ -173,12 +173,21 @@ privata. L'anteprima accetta un solo intervallo HTTP Range, non usa cache
 pubbliche e ricontrolla la disponibilita' del media durante lo streaming.
 
 Elenco dei brani e playlist non trasmettono il master: suonano una copia MP3
-a 192 kbps (`services/audio_preview.py`, SIP-0086) servita da
+a 320 kbps (`services/audio_preview.py`, SIP-0086) servita da
 `/api/catalog/media/{id}/listen`. Il task periodico `prepare_listening_copies`
 la crea ogni minuto per i master attivi, un giro alla volta e con un tempo
 massimo, e toglie quelle dei master non piu' attivi. Finche' la copia non e'
 pronta si suona il master. La copia e' una cache: non pesa sulla capienza e
 sparisce con il file e con il brano.
+
+Un brano si puo' salvare sul telefono per giudicare il master prima della
+pubblicazione (SIP-0094). Si salva una copia senza perdita: FLAC creato a
+richiesta da `/api/catalog/media/{id}/lossless` in un file temporaneo,
+cancellato appena inviato, oppure il master stesso se e' gia' FLAC o MP3.
+La pagina lo conserva in Cache Storage (`sonarpush-offline-v1`), che il
+service worker non svuota ai rilasci. Un brano salvato suona dal telefono:
+il service worker lo serve da `/__offline__/audio/{id}`, anche a
+intervalli, senza passare dal server.
 
 ## Audit (SIP-0015, SIP-0087)
 

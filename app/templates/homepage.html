@@ -51,6 +51,7 @@
       {% if row.track.closed_at %}<span class="row-next is-done" aria-hidden="true"></span>
       {% else %}<a class="row-next" href="{{ row.next_href }}">{{ row.next_action }}</a>{% endif %}
       <span class="row-duration">{% if item.duration %}{{ '%d:%02d'|format(item.duration // 60, item.duration % 60) }}{% else %}<span aria-label="{{ translate('No duration') }}">—</span>{% endif %}</span>
+      {% include "_offline_save.html" %}
       <details class="row-menu">
         <summary aria-label="{{ translate_format('More actions for {title}', {'title': title}) }}"><svg aria-hidden="true"><use href="/static/icons.svg#more"></use></svg></summary>
         <div class="row-menu-panel">
@@ -62,6 +63,7 @@
     {% endfor %}
   </ol>
   <nav class="pagination" aria-label="{{ translate('Pagination') }}">{% if result.page > 1 %}<a href="{{ page_url(pagina=result.page - 1) }}">← {{ translate('Previous') }}</a>{% endif %}<span>{{ translate_format('Page {page} of {pages} · 1 track' if result.total == 1 else 'Page {page} of {pages} · {total} tracks', {'page': result.page, 'pages': result.pages, 'total': result.total}) }}</span>{% if result.page < result.pages %}<a href="{{ page_url(pagina=result.page + 1) }}">{{ translate('Next page') }} →</a>{% endif %}</nav>
+  {% include "_offline_labels.html" %}
   <aside class="collection-player list-player" data-list-player hidden aria-label="{{ translate('Player') }}"><span class="list-player-now"><small>{{ translate('Now playing') }}</small><strong data-list-player-title></strong><span data-list-player-artist></span></span>
     <div class="queue-controls">
       <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>

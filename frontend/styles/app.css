@@ -312,7 +312,17 @@ dialog.sheet::backdrop { background: rgba(5, 7, 12, .62); }
   .catalog-sort select { width: 100%; }
 }
 .track-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border-soft); }
-.track-row, .track-columns { display: grid; grid-template-columns: 40px 48px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr) 52px 40px; gap: 14px; align-items: center; }
+.track-row, .track-columns { display: grid; grid-template-columns: 40px 48px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.1fr) 52px 40px 40px; gap: 14px; align-items: center; }
+/* Save for offline listening (SIP-0094): arrow, progress ring, then a check. */
+.offline-save { --progress: 0%; position: relative; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
+.offline-save svg { position: relative; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.offline-save:hover { color: var(--text); background: var(--surface-3); }
+.offline-save[data-offline-state="saving"] { color: var(--brand); cursor: progress; }
+.offline-save[data-offline-state="saving"]::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: conic-gradient(var(--brand) var(--progress), var(--border-strong) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
+.offline-save[data-offline-state="saving"] svg { width: 12px; height: 12px; }
+.offline-save[data-offline-state="saved"] { color: var(--brand); }
+.offline-save[data-offline-state="error"] { color: #ff9b9b; }
+.offline-save[hidden] { display: none; }
 .track-row { position: relative; padding: 8px 10px; border-bottom: 1px solid var(--border-soft); border-radius: 12px; }
 .track-row:hover, .track-row:focus-within { background: var(--surface-2); }
 .track-row.is-playing { background: var(--brand-soft); }
@@ -351,7 +361,7 @@ a.row-next:hover { color: var(--brand); }
 .list-player-now { display: grid; min-width: 0; }
 .list-player-now span { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #homepage:has(.list-player:not([hidden])) .pagination { padding-bottom: 110px; }
-@media (max-width: 1180px) { .track-row { grid-template-columns: 40px 48px minmax(0, 1.4fr) minmax(0, 1.4fr) 52px 40px; } .track-row .states { display: none; } }
+@media (max-width: 1180px) { .track-row { grid-template-columns: 40px 48px minmax(0, 1.4fr) minmax(0, 1.4fr) 52px 40px 40px; } .track-row .states { display: none; } }
 .text-action { min-height: 36px; padding: 0; color: var(--muted); background: transparent; border: 0; font-size: inherit; }
 .text-action:hover { color: var(--text); }
 .empty-stage { min-height: 390px; display: grid; place-content: center; justify-items: center; padding: 50px 20px; text-align: center; background: linear-gradient(145deg, rgba(28,33,48,.72), rgba(14,17,25,.85)); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
@@ -941,7 +951,7 @@ a.row-next:hover { color: var(--brand); }
   .collection-row-head { padding: 12px; gap: 8px; }
   .collection-toggle { gap: 8px; font-size: 16px; }
   .collection-row-body { padding: 0 12px 8px; }
-  .collection-queue li { grid-template-columns: 44px minmax(0,1fr); gap: 8px 12px; }
+  .collection-queue li { grid-template-columns: 44px minmax(0,1fr) 44px; gap: 8px 12px; }
   .queue-edit { grid-column: 2; justify-self: end; }
   .collections-workspace:has(.collection-player:not([hidden])) { padding-bottom: 200px; }
 }
@@ -1056,7 +1066,8 @@ a.row-next:hover { color: var(--brand); }
   /* auto-fit invece di due colonne fisse: sotto i ~330 px due schede da
      140 non entrano, e la griglia scende da sola a una colonna senza
      bisogno di una terza soglia. */
-  .track-row { grid-template-columns: 44px 44px minmax(0, 1fr) 44px; gap: 10px; padding: 8px 4px; }
+  .track-row { grid-template-columns: 44px 44px minmax(0, 1fr) 44px 44px; gap: 10px; padding: 8px 4px; }
+  .offline-save { width: 44px; height: 44px; }
   .track-row .states, .row-duration { display: none; }
   .row-next { grid-column: 3 / -1; grid-row: 2; margin-top: -6px; font-size: .8rem; }
   .row-play, .row-menu summary { width: 44px; height: 44px; }

@@ -25,6 +25,55 @@ const OFFLINE = `
 rete non c'è nessun brano da mostrare. Riprova quando torni in linea.</p>
 </div></body></html>`;
 
+// I brani salvati sul telefono (SIP-0094) stanno in un loro contenitore,
+// riempito dalla pagina e mai svuotato dai rilasci.
+const OFFLINE_CACHE = 'sonarpush-offline-v1';
+const OFFLINE_AUDIO = /^\/__offline__\/audio\/(\d+)$/;
+
+// Un solo intervallo "bytes=a-b", come fa il server: il lettore audio di
+// iPhone non suona senza risposte parziali.
+function byteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header || '');
+  if (!match || (match[1] === '' && match[2] === '')) return null;
+  let start;
+  let end;
+  if (match[1] === '') {
+    start = Math.max(0, size - Number(match[2]));
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+  }
+  if (start >= size || start > end) return { invalid: true };
+  return { start, end };
+}
+
+async function offlineAudio(request, trackId) {
+  const cache = await caches.open(OFFLINE_CACHE);
+  const record = await cache.match(`/__offline__/tracks/${trackId}.json`);
+  const saved = record ? await record.json().catch(() => null) : null;
+  const stored = saved ? await cache.match(saved.audio) : null;
+  if (!stored) return new Response('', { status: 404 });
+  const blob = await stored.blob();
+  const type = stored.headers.get('Content-Type') || 'audio/flac';
+  const range = byteRange(request.headers.get('Range'), blob.size);
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  if (!range) {
+    return new Response(blob, { status: 200, headers: { ...headers, 'Content-Length': String(blob.size) } });
+  }
+  if (range.invalid) {
+    return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${blob.size}` } });
+  }
+  return new Response(blob.slice(range.start, range.end + 1), {
+    status: 206,
+    headers: {
+      ...headers,
+      'Content-Length': String(range.end - range.start + 1),
+      'Content-Range': `bytes ${range.start}-${range.end}/${blob.size}`,
+    },
+  });
+}
+
 // Solo cio' che ha l'impronta nel nome: pagine e API non si conservano mai,
 // perche' dipendono dalla sessione e dai dati.
 function cacheable(url) {
@@ -45,7 +94,7 @@ self.addEventListener('message', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key !== VERSION) await caches.delete(key);
+      if (key !== VERSION && key !== OFFLINE_CACHE) await caches.delete(key);
     }
     await self.clients.claim();
   })());
@@ -56,6 +105,21 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Un brano salvato suona dal telefono, senza passare dal server.
+  const saved = OFFLINE_AUDIO.exec(url.pathname);
+  if (saved) {
+    event.respondWith(offlineAudio(request, saved[1]));
+    return;
+  }
+  // La copertina di un brano salvato, quando la rete non risponde.
+  if (url.pathname.startsWith('/api/tracks/') && url.pathname.endsWith('/artwork')) {
+    event.respondWith(fetch(request).catch(async () => {
+      const hit = await (await caches.open(OFFLINE_CACHE)).match(request);
+      return hit || Response.error();
+    }));
+    return;
+  }
 
   if (cacheable(url)) {
     event.respondWith((async () => {
