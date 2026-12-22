@@ -61,6 +61,37 @@ describe('playlist from the bottom sheet (SIP-0088)', () => {
     expect(root.querySelector('[data-player-next]').disabled).toBe(true)
   })
 
+  it('gives each playlist track its cover for the lock screen and the car', () => {
+    const root = page()
+    const metadata = []
+    const mediaSession = { setActionHandler() {}, set metadata(value) { metadata.push(value) } }
+    const win = Object.assign(Object.create(window), {
+      navigator: { mediaSession },
+      MediaMetadata: function MediaMetadata(data) { Object.assign(this, data) },
+      addEventListener: window.addEventListener.bind(window),
+    })
+    api = initTrackRows(root, win)
+    ask([
+      { title: 'P1', audio_url: '/p1.mp3', artwork_url: '/api/tracks/1/artwork?thumbnail=1&v=1' },
+      { title: 'P2', audio_url: '/p2.mp3', artwork_url: null },
+    ])
+    expect(metadata.at(-1).artwork).toEqual([{ src: '/api/tracks/1/artwork?thumbnail=1&v=1', sizes: '640x640', type: 'image/jpeg' }])
+    root.querySelector('[data-player-next]').click()
+    expect(metadata.at(-1).title).toBe('P2')
+    expect(metadata.at(-1).artwork).toEqual([])
+  })
+
+  it('gives a track list row its cover too', () => {
+    const root = page()
+    const mediaSession = { setActionHandler() {}, metadata: null }
+    const win = { navigator: { mediaSession }, MediaMetadata: function MediaMetadata(data) { Object.assign(this, data) } }
+    api = initTrackRows(root, win)
+    const button = root.querySelector('[data-track-row="1"] [data-row-play]')
+    button.dataset.playArtwork = '/api/tracks/1/artwork?thumbnail=1&v=2'
+    button.click()
+    expect(mediaSession.metadata.artwork[0].src).toBe('/api/tracks/1/artwork?thumbnail=1&v=2')
+  })
+
   it('replaces an earlier playlist queue instead of stacking them', () => {
     const root = page()
     api = initTrackRows(root, window)

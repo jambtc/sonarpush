@@ -118,6 +118,23 @@ describe('AudioWorkbench', () => {
     expect(session.setActionHandler).toHaveBeenCalledWith('play', null)
   })
 
+  it('shows the cover on the lock screen and in the car, only when there is one', async () => {
+    const session = { setActionHandler: vi.fn(), metadata: null, playbackState: 'none' }
+    vi.stubGlobal('navigator', { ...navigator, mediaSession: session })
+    vi.stubGlobal('MediaMetadata', class { constructor(data) { Object.assign(this, data) } })
+    const cover = '/api/tracks/9/artwork?thumbnail=1&v=5'
+    let wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio, bands, enabled: true, artwork: cover } })
+    await wrapper.findAll('audio')[0].trigger('play')
+    await flushPromises()
+    expect(session.metadata.artwork).toEqual([{ src: cover, sizes: '640x640', type: 'image/jpeg' }])
+    wrapper.unmount()
+    wrapper = mount(AudioWorkbench, { props: { csrf: 'token', trackId: 9, studio, bands, enabled: true } })
+    await wrapper.findAll('audio')[0].trigger('play')
+    await flushPromises()
+    expect(session.metadata.artwork).toEqual([])
+    wrapper.unmount()
+  })
+
   it('offers to activate the produced master, once confirmed', async () => {
     const fetch = vi.spyOn(window, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ ok: true }) })
     vi.stubGlobal('sonarpushConfirm', vi.fn(async () => true))

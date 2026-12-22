@@ -107,10 +107,13 @@ export function initTrackRows(root, win = window) {
     resume()
     try {
       if (mediaSession && win.MediaMetadata) {
+        // CarPlay, Android Auto and the lock screen show this, not file tags.
+        const cover = button.dataset.playArtwork
         mediaSession.metadata = new win.MediaMetadata({
           title: button.dataset.playTitle || '',
           artist: button.dataset.playArtist || '',
           album: 'sonarpush',
+          artwork: cover ? [{ src: cover, sizes: '640x640', type: 'image/jpeg' }] : [],
         })
       }
     } catch { /* Metadata support varies by browser. */ }
@@ -177,6 +180,7 @@ export function initTrackRows(root, win = window) {
       button.dataset.playUrl = track.audio_url
       button.dataset.playTitle = track.title || ''
       button.dataset.playArtist = track.artist || ''
+      button.dataset.playArtwork = track.artwork_url || ''
       queue.append(button)
     }
     root.append(queue)

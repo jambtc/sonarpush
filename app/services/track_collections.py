@@ -218,6 +218,18 @@ def listening_url(master: TrackMedia | None) -> str | None:
     return f"/api/catalog/media/{master.id}/preview"
 
 
+def artwork_url(track: Track) -> str | None:
+    """Miniatura quadrata per la schermata di blocco e l'auto (SIP-0089).
+
+    L'indirizzo cambia con il brano, cosi' il telefono non tiene una
+    copertina vecchia.
+    """
+    if generation.track_cover(track) is None:
+        return None
+    stamp = int(track.updated_at.timestamp()) if track.updated_at else 0
+    return f"/api/tracks/{track.id}/artwork?thumbnail=1&v={stamp}"
+
+
 def track_payload(session: Session, track: Track) -> dict:
     master = distribution.latest(session, track.id, "master")
     duration = float((master.technical if master else {}).get("duration") or 0)
@@ -227,6 +239,7 @@ def track_payload(session: Session, track: Track) -> dict:
         "artist": str((track.catalog or {}).get("artist") or ""),
         "duration": duration,
         "audio_url": listening_url(master),
+        "artwork_url": artwork_url(track),
     }
 
 

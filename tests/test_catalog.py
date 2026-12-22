@@ -1944,6 +1944,21 @@ def test_audio_workbench_receives_the_track_title(prepared, track, logged_client
     assert decoded["title"] == track.title
 
 
+def test_audio_workbench_receives_the_cover(
+    prepared, track, logged_client, db_session, tmp_path
+):
+    """La copertina va in auto e sulla schermata di blocco (SIP-0089)."""
+    _, master, _ = prepared
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(b"jpg")
+    track.artwork_path = str(cover)
+    db_session.commit()
+    body = logged_client.get(f"/brani/{master.track_id}").text
+    island = 'data-vue-island="audio-workbench" data-props=\''
+    props = json.loads(html.unescape(body.split(island, 1)[1].split("'", 1)[0]))
+    assert props["artwork"].startswith(f"/api/tracks/{track.id}/artwork?thumbnail=1&v=")
+
+
 def test_band_and_waveform_panels_load_when_visible_not_on_toggle():
     """Aperti sempre, ma decodificano audio: si caricano quando si vedono.
 
