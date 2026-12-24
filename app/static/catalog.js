@@ -1404,7 +1404,9 @@
       run.textContent = run.dataset.labelBusy;
       error.hidden = true;
       try {
-        const data = await api(`/api/catalog/media/${block.dataset.explain}/explanation`, {});
+        // The comparison of two versions brings its own address and pair.
+        const url = block.dataset.explainUrl || `/api/catalog/media/${block.dataset.explain}/explanation`;
+        const data = await api(url, JSON.parse(block.dataset.explainBody || '{}'));
         text.textContent = data.text;
         text.hidden = false;
         note.hidden = false;

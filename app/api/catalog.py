@@ -2932,6 +2932,63 @@ def explain_master(
     return {"text": result["text"]}
 
 
+class ComparisonExplainIn(d.Input):
+    a: int = Field(gt=0)
+    b: int = Field(gt=0)
+
+
+@router.post(
+    "/api/catalog/tracks/{track_id}/comparison-explanation",
+    dependencies=[Depends(require_csrf)],
+)
+def explain_comparison(
+    track_id: int,
+    payload: ComparisonExplainIn,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    """Plain words on what changes between two master versions, on request.
+
+    Not stored: it belongs to the pair on screen, and the measurements it
+    tells are already on the page.
+    """
+    track = get(session, Track, track_id)
+    if not get_settings().sp_llm_enabled:
+        raise HTTPException(409, "Spiegazione non disponibile: l'IA e' spenta.")
+    if payload.a == payload.b:
+        raise HTTPException(422, "Scegli due versioni diverse.")
+    masters = {
+        row.id: row
+        for row in session.scalars(
+            select(TrackMedia).where(
+                TrackMedia.track_id == track.id,
+                TrackMedia.role == "master",
+                TrackMedia.id.in_([payload.a, payload.b]),
+            )
+        )
+    }
+    if len(masters) != 2:
+        raise HTTPException(404, "Versione master inesistente per questo brano.")
+    cmp = version_compare.compare(
+        media_dict(session, masters[payload.a]), media_dict(session, masters[payload.b])
+    )
+    try:
+        result = master_explain.explain_comparison(cmp, _tx)
+    except LlmUnavailable as exc:
+        raise HTTPException(503, "L'IA non risponde: riprova piu' tardi.") from exc
+    except master_explain.ExplainError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    session.add(
+        AuditEvent(
+            kind="master.comparison_explanation",
+            subject=f"track:{track.id}",
+            detail=f"a={payload.a} b={payload.b} user={user.id}",
+        )
+    )
+    session.commit()
+    return {"text": result["text"]}
+
+
 class PromotionCopyIn(d.Input):
     text: str | None = Field(default=None, max_length=10000)
     brief: str | None = Field(default=None, max_length=2000)
