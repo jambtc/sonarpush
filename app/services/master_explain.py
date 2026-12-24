@@ -197,9 +197,11 @@ def compare_facts(cmp: dict, tx: Translate) -> str | None:
     if listening.get("lowered"):
         side = listening["lowered"]
         gain = abs(listening[f"{side}_db"])
+        other = "B" if side == "a" else "A"
         lines.append(
-            f"Nell'ascolto A/B la versione {side.upper()} si abbassa di "
-            f"{gain:.1f} dB, per sentirle allo stesso volume."
+            f"Nell'ascolto A/B il lettore abbassa la versione {side.upper()} di "
+            f"{gain:.1f} dB e lascia la {other} com'e': cosi' suonano allo stesso "
+            "volume. Non serve alzare nessuna delle due."
         )
     return "\n".join(lines) if measured else None
 
