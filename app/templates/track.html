@@ -92,6 +92,28 @@
 {% elif measure %}{% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('source_media_id', 'equalto', media.id)|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
 <p class="sub metric-missing">{% if measuring %}{{ translate('Detailed measurements in progress.') }}{% else %}{{ translate('Detailed measurements not taken yet for this version.') }} <button type="button" class="btn-link" data-loudness="{{ media.id }}">{{ translate('Measure now') }}</button>{% endif %}</p>
 {% endif %}{% endmacro %}
+{#- The state of a version (SIP-0104 phase 7): requirements of the file kept
+    apart from the platforms' reference and from the author's profile. The
+    LLM may explain it in plain words (phase 8); it never adds a number. -#}
+{% macro validation_panel(media) %}{% set v = media.get('validation') %}{% if v %}
+{% set chip = {'ready': 'state-accepted', 'notes': 'state-running', 'fix': 'state-needs_correction', 'issue': 'state-failed'}[v.state] %}
+<section class="validation-panel" data-validation="{{ v.state }}" aria-labelledby="validation-{{ media.id }}">
+<div class="studio-row"><h4 id="validation-{{ media.id }}">{{ translate('Check before publishing') }}</h4><span class="state {{ chip }}">{{ translate(v.label) }}</span></div>
+<dl class="validation-levels">
+{% for level, title in [('mandatory', 'File requirements'), ('platform', 'Platform reference'), ('artistic', 'Your profile')] %}
+<div><dt>{{ translate(title) }}</dt><dd><ul>{% for check in v.levels[level] %}<li data-ok="{{ 'unknown' if check.ok is none else ('yes' if check.ok else 'no') }}"><svg aria-hidden="true"><use href="/static/icons.svg#{{ 'check' if check.ok else 'close' if check.ok is not none else 'more' }}"></use></svg><span>{% if check.key == 'profile' %}{{ translate_format(check.label, {'profile': translate(check.params.profile)}) }}{% else %}{{ translate_format(check.label, check.params) }}{% endif %}</span><span class="sr-only">: {{ translate('not measured') if check.ok is none else translate('yes') if check.ok else translate('no') }}</span></li>{% endfor %}</ul></dd></div>
+{% endfor %}
+</dl>
+<p class="sub">{{ translate('Only the file requirements are about the file: platforms adjust the volume on their own, and the profile is your choice. Which version becomes the master is up to you.') }}</p>
+{% if info.llm_enabled and media.get('metrics') %}{% set explanation = media.get('explanation') %}
+<div class="explain-block" data-explain="{{ media.id }}">
+<p class="explain-text" data-explain-text{% if not explanation %} hidden{% endif %}>{{ explanation.text if explanation else '' }}</p>
+<p class="sub" data-explain-note{% if not explanation %} hidden{% endif %}>{{ translate('Written by the AI from the measurements above: it adds no numbers and does not replace listening.') }}</p>
+<button type="button" class="btn-link" data-explain-run data-label-busy="{{ translate('Writing the explanation…') }}">{{ translate('Explain again') if explanation else translate('Explain it in plain words') }}</button>
+<p class="error" data-explain-error role="alert" hidden></p>
+</div>
+{% endif %}
+</section>{% endif %}{% endmacro %}
 {#- Two versions side by side (SIP-0104 phase 6): only measured differences,
     and listening at the same loudness, so the louder one does not win. -#}
 {% macro overs_cell(overs) %}{% if not overs %}—{% elif overs.count == 0 %}0{% elif overs.count == 1 %}1 · {{ overs.first }}{% else %}{{ overs.count }} · {{ overs.first }}–{{ overs.last }}{% endif %}{% endmacro %}
@@ -333,6 +355,7 @@
 {% for media in versions %}
 <div id="technical-{{ media.id }}" data-technical-version="{{ media.id }}" {{ 'hidden' if not loop.first }}>
   {% set media_loudness = media.get('loudness') %}
+    {{ validation_panel(media) }}
     <div class="studio-graphs">
     {{ spectrum_panel(media, studio.original, "master") if media == studio.mastered else spectrum_panel(media, studio.mastered, "original") }}
       {#- La misura dice quanto, la forma d'onda dove (SIP-0079). I riferimenti
@@ -959,7 +982,7 @@
 <h4>{{ r.title }} <span class="state state-{{ r.state }}">{{ status_labels.get(r.state, r.state) }}</span></h4>
 <p class="sub">Consegna: {{ 'pronta' if approved else 'da completare' }} · Dati e file: {{ 'completi' if r.validation.delivery_ready else 'da completare' }} · Materiali complessivi: {{ 'pronti' if r.validation.materials_ready else 'da completare' }}</p>
 {#- What the package needs, grouped by where it is fixed (SIP-0102). -#}
-{% set check_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-failed', translate('Missing')), 'optional': ('state-draft', translate('Optional')), 'check': ('state-running', translate('To check'))} %}
+{% set check_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-failed', translate('Missing')), 'optional': ('state-draft', translate('Optional')), 'check': ('state-running', translate('To check')), 'unfit': ('state-failed', translate('Not suitable'))} %}
 <ol class="check-rows delivery-checks" aria-label="{{ translate_format('Delivery checklist: {title}', {'title': r.title}) }}">
 {% for row in r.checks %}{% set state = check_states[row.state] %}
 <li class="check-row" data-check="{{ row.key }}" data-check-state="{{ row.state }}">
@@ -968,6 +991,7 @@
     <strong>{{ translate(row.name) }}</strong>
     <span class="check-req">{{ translate(row.requirement) }}</span>
     {% if row.missing %}<span class="check-note">{{ translate('Missing:') }} {% for item in row.missing %}{% if item.title %}{{ item.title }} — {% endif %}{{ translate(item.item) }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
+    {% if row.verdict %}<span class="check-note">{{ translate(row.verdict) }}</span>{% endif %}
     {% if row.key == 'codes' and row.state != 'ready' %}<span class="check-note">{{ translate('UPC') }}: {{ translate('present') if row.has_upc else translate('not yet') }} · ISRC: {{ translate('present') if row.has_isrc else translate('not yet') }}</span>{% endif %}
   </div>
   <span class="state {{ state[0] }}">{{ state[1] }}</span>

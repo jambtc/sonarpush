@@ -1288,6 +1288,21 @@ a.row-next:hover { color: var(--brand); }
 .band-bars strong { font: 600 12px/1 system-ui; font-variant-numeric: tabular-nums; color: var(--text); }
 .band-bars small { font-size: 11px; color: #9aa3b5; white-space: nowrap; }
 @media (max-width: 520px) { .band-bars { gap: 2px; } .band-bars strong { font-size: 10px; } .band-bars small { font-size: 9px; } }
+/* The state of a version (SIP-0104 phase 7): three levels side by side. */
+.validation-panel { margin: 0 0 16px; }
+.validation-panel h4 { margin: 0; }
+.validation-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 20px; margin: 12px 0 8px; }
+.validation-levels dt { font-size: 13px; color: #b4bdce; margin-bottom: 4px; }
+.validation-levels dd { margin: 0; }
+.validation-levels ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.validation-levels li { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; }
+.validation-levels svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.validation-levels [data-ok=yes] svg { color: #66e4bf; }
+.validation-levels [data-ok=no] svg { color: #ffb4b8; }
+.validation-levels [data-ok=unknown] { color: #b4bdce; }
+.validation-panel > .sub { margin: 0; max-width: 75ch; }
+.explain-block { margin-top: 12px; }
+.explain-text { max-width: 70ch; line-height: 1.6; white-space: pre-line; margin: 0 0 4px; }
 /* Two versions side by side (SIP-0104 phase 6). B keeps the colour of the
    single-version bars, A is the muted reference. */
 .version-compare { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }

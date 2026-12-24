@@ -91,7 +91,28 @@ ITEMS = {
 }
 
 
-def rows(validation: dict, checks: list[dict]) -> list[dict]:
+def _master_check(master_validation: dict) -> dict:
+    """The technical state of the active master (SIP-0104 phase 7).
+
+    Advice only: the package does not wait for it, the author decides.
+    """
+    state = master_validation["state"]
+    return {
+        "key": "master_check",
+        "name": "Technical check of the master",
+        "requirement": "Measured on the active master; it does not block the package",
+        "target": "audio-file",
+        "action": "Open the analysis",
+        "icon": "music",
+        "state": {"ready": "ready", "notes": "ready", "fix": "check"}.get(state, "unfit"),
+        "verdict": master_validation["label"],
+        "missing": [],
+    }
+
+
+def rows(
+    validation: dict, checks: list[dict], master_validation: dict | None = None
+) -> list[dict]:
     several = len(validation.get("tracks") or []) > 1
     out = []
     for key, name, requirement, target, action, icon in GROUPS:
@@ -115,6 +136,8 @@ def rows(validation: dict, checks: list[dict]) -> list[dict]:
                 "missing": items,
             }
         )
+    if master_validation:
+        out.insert(1, _master_check(master_validation))
     out.append(_codes(validation))
     canvas = _canvas(validation)
     if canvas:

@@ -1391,6 +1391,33 @@
     });
   });
 
+  // Spiegazione a parole (SIP-0104 fase 8): chiesta dall'autore, scritta
+  // dall'IA dalle misure gia' calcolate. Il server scarta i valori inventati.
+  document.querySelectorAll('[data-explain]').forEach(block => {
+    const run = block.querySelector('[data-explain-run]');
+    const text = block.querySelector('[data-explain-text]');
+    const note = block.querySelector('[data-explain-note]');
+    const error = block.querySelector('[data-explain-error]');
+    run.addEventListener('click', async () => {
+      const label = run.textContent;
+      run.disabled = true;
+      run.textContent = run.dataset.labelBusy;
+      error.hidden = true;
+      try {
+        const data = await api(`/api/catalog/media/${block.dataset.explain}/explanation`, {});
+        text.textContent = data.text;
+        text.hidden = false;
+        note.hidden = false;
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      } finally {
+        run.disabled = false;
+        run.textContent = label;
+      }
+    });
+  });
+
   // Confronto tra versioni (SIP-0104 fase 6): scegliere una versione ricarica
   // la pagina sulla coppia nuova; non e' una modifica da salvare.
   document.querySelectorAll('[data-compare-form]').forEach(form => {

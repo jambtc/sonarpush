@@ -236,7 +236,6 @@ class Asset(Base):
     )
 
 
-
 class Campaign(Base):
     __tablename__ = "campaigns"
 
@@ -621,6 +620,9 @@ class MasterTechnicalAnalysis(Base):
     )
     version: Mapped[str] = mapped_column(String(40))
     metrics: Mapped[dict] = mapped_column(JSON)
+    # Spiegazione a parole dell'LLM (fase 8): facoltativa, rigenerabile, mai
+    # una misura. Legata al profilo con cui e' stata scritta.
+    explanation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
