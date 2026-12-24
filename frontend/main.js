@@ -3,6 +3,7 @@ import TrackActions from './components/TrackActions.vue'
 import AudioWorkbench from './components/AudioWorkbench.vue'
 import { initUploadSurfaces } from './catalog-layout.js'
 import { initTrackRows } from './track-rows.js'
+import { initTrackListen } from './track-listen.js'
 import { initMidiStems } from './midi-stems.js'
 import { initMobileNav } from './mobile-nav.js'
 import { initLogoutCleanup, initOffline, initSavedSource } from './offline.js'
@@ -30,6 +31,7 @@ initMobileNav()
 initOffline()
 initLogoutCleanup()
 initSavedSource()
+initTrackListen(document.querySelector('audio[data-listen-queue]'))
 initSavedTracks(document.querySelector('#saved-tracks'))
 initUploadSurfaces()
 initMidiStems()

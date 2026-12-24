@@ -29,6 +29,8 @@ from app.services import generation as g
 
 PAGE_SIZES = (10, 25, 50)
 VIEWS = ("aperti", "tutti", "conclusi")
+# Tracks on each side of the open one that the lock screen can skip to.
+QUEUE_REACH = 10
 
 # Data effettiva se il brano e' gia' uscito, altrimenti quella prevista; il
 # piu' recente tra le release del brano se ne ha piu' di una (es. singolo poi
@@ -371,6 +373,32 @@ def paginate(
         "sort": sort,
         "order": order,
     }
+
+
+def queue_around(session: Session, track: Track) -> list[Track]:
+    """The track and its neighbours, in the order of the default list.
+
+    Previous and next on the lock screen follow the list the author opens
+    first: open tracks by release date. A closed track uses every track.
+    """
+    query = select(Track)
+    if track.closed_at is None:
+        query = query.where(Track.closed_at.is_(None))
+    ids = list(
+        session.scalars(
+            query.with_only_columns(Track.id).order_by(
+                SORT_FIELDS["release_date"].desc(), Track.id.desc()
+            )
+        )
+    )
+    if track.id not in ids:
+        return [track]
+    at = ids.index(track.id)
+    window = ids[max(0, at - QUEUE_REACH) : at + QUEUE_REACH + 1]
+    by_id = {
+        row.id: row for row in session.scalars(select(Track).where(Track.id.in_(window)))
+    }
+    return [by_id[track_id] for track_id in window if track_id in by_id]
 
 
 def active_jobs(session: Session, track_id: int) -> dict:
