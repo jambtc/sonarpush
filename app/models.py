@@ -605,6 +605,24 @@ class MasterLoudnessAnalysis(Base):
     )
 
 
+class MasterTechnicalAnalysis(Base):
+    """Misure tecniche immutabili di una versione master (SIP-0104).
+
+    Non dipendono dal profilo di loudness: sono proprieta' del file.
+    """
+
+    __tablename__ = "master_technical_analyses"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    media_id: Mapped[int] = mapped_column(
+        ForeignKey("track_media.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[str] = mapped_column(String(40))
+    metrics: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class DistributionPackage(Base):
     __tablename__ = "distribution_packages"
     __table_args__ = (UniqueConstraint("release_id", "version"),)

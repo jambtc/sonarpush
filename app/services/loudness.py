@@ -18,7 +18,7 @@ from app.models import (
     TrackMedia,
 )
 from app.services import generation as g
-from app.services import process, wav_container
+from app.services import master_metrics, process, wav_container
 from app.services import track_archive as archive
 
 PROFILE_ID = "spotify-loudness-2026-09-09-v1"
@@ -102,6 +102,14 @@ def analysis_for(
     return session.get(MasterLoudnessAnalysis, analysis_key(media, selected_profile))
 
 
+def complete(session, media: TrackMedia, selected_profile: dict) -> bool:
+    """Loudness e misure tecniche (SIP-0104) gia' salvate per questa versione."""
+    return (
+        analysis_for(session, media, selected_profile) is not None
+        and master_metrics.analysis_for(session, media) is not None
+    )
+
+
 def _validate_master(media: TrackMedia | None) -> TrackMedia:
     if media is None or media.role != "master" or not archive.available(media):
         raise archive.ArchiveError("Selezionare una versione master disponibile.")
@@ -124,8 +132,12 @@ def _enqueue(session, media: TrackMedia, user_id: int, kind: str, payload: dict)
         or (
             previous.state == "succeeded"
             and (
-                kind == "loudness"
-                or archive.available(session.get(TrackMedia, previous.output_media_id))
+                # Una misura riuscita si riusa solo se ha salvato tutto: le
+                # versioni misurate prima di SIP-0104 non hanno le misure
+                # tecniche, e una misura tecnica fallita si puo' ritentare.
+                complete(session, media, payload["profile"])
+                if kind == "loudness"
+                else archive.available(session.get(TrackMedia, previous.output_media_id))
             )
         )
     ):
@@ -154,9 +166,8 @@ def _enqueue(session, media: TrackMedia, user_id: int, kind: str, payload: dict)
 
 def enqueue_analysis(session, media: TrackMedia, user_id: int) -> GenerationJob:
     selected_profile = profile()
-    existing = analysis_for(session, media, selected_profile)
-    payload = {"profile": selected_profile}
-    if existing is None:
+    payload = {"profile": selected_profile, "metrics": master_metrics.VERSION}
+    if not complete(session, media, selected_profile):
         return _enqueue(session, media, user_id, "loudness", payload)
 
     # Non creare una consegna outbox quando il risultato immutabile esiste gia'.
@@ -331,7 +342,11 @@ def execute_analysis(factory, job_id: int, token: str, guard) -> None:
         media = _validate_master(session.get(TrackMedia, job.source_media_id))
         source_path = archive.media_path(media)
         selected_profile = job.payload["profile"]
-    measured = measure(source_path, selected_profile)
+        needs_loudness = analysis_for(session, media, selected_profile) is None
+        needs_metrics = master_metrics.analysis_for(session, media) is None
+    measured = measure(source_path, selected_profile) if needs_loudness else None
+    guard.check()
+    metrics = master_metrics.measure_or_none(source_path) if needs_metrics else None
     guard.check()
     with factory() as session:
         g.vault_lock(session)
@@ -350,16 +365,20 @@ def execute_analysis(factory, job_id: int, token: str, guard) -> None:
             raise Interrupted()
         row = analysis_for(session, media, selected_profile)
         if row is None:
+            if measured is None:
+                raise Interrupted()
             row = analysis_row(media, selected_profile, measured)
             session.add(row)
+        if metrics is not None and master_metrics.analysis_for(session, media) is None:
+            session.add(master_metrics.analysis_row(media, metrics))
         job.state, job.phase = "succeeded", "Analisi loudness pronta"
         session.add(
             AuditEvent(
                 kind="master.loudness_analyzed",
                 subject=f"media:{media.id}",
                 detail=(
-                    f"job={job.id} lufs={measured['integrated_lufs']} "
-                    f"dbtp={measured['true_peak_dbtp']}"
+                    f"job={job.id} lufs={row.integrated_lufs} "
+                    f"dbtp={row.true_peak_dbtp} metrics={metrics is not None}"
                 ),
             )
         )
@@ -478,6 +497,9 @@ def execute_normalization(factory, job_id: int, token: str, guard, directory: Pa
         selected_profile=selected_profile,
     )
     guard.check()
+    # Fuori dal lock: la misura del file intero richiede qualche secondo.
+    metrics = master_metrics.measure_or_none(output)
+    guard.check()
     output_media = None
     with factory() as session:
         try:
@@ -507,6 +529,8 @@ def execute_normalization(factory, job_id: int, token: str, guard, directory: Pa
                     select_for_delivery=False,
                 )
             session.add(analysis_row(output_media, selected_profile, measured))
+            if metrics is not None:
+                session.add(master_metrics.analysis_row(output_media, metrics))
             job.output_media_id = output_media.id
             job.state, job.phase = "succeeded", "Master normalizzato pronto"
             session.add(

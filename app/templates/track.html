@@ -19,6 +19,35 @@
 {#- The master a material was made from, and a warning when it is no longer
     the active one (SIP-0098). Nothing for materials without a known master. -#}
 {% macro origin(source_id, when) %}{% set master = info.master_origins.get(source_id) if source_id else none %}{% if master %}<p class="origin{{ ' origin-stale' if not master.active }}" data-origin="{{ source_id }}"><span>{{ translate('From') }} <strong>{{ master.filename }}</strong></span> <span class="origin-meta">v{{ master.version }}{% if when %} · {{ when|local_time }}{% endif %}</span>{% if not master.active %}<span class="origin-warning">{{ translate('Made from an earlier master, not the active one: make it again.') }}</span>{% endif %}</p>{% endif %}{% endmacro %}
+{#- Measurements on the whole file (SIP-0104): numbers only, no verdict. The
+    one objective defect, clipping, is the only value with a colour. -#}
+{% macro technical_metrics(media, measure) %}{% set m = media.get('metrics') %}{% if m %}
+<section class="metric-panel" data-metrics="{{ media.id }}">
+<h4>{{ translate('Detailed measurements') }}</h4>
+<p class="sub">{{ translate_format('Measured on the whole file · {rate} kHz · {channels}', {'rate': (m.sample_rate / 1000)|round(1), 'channels': translate('stereo') if m.channels == 2 else translate('mono') if m.channels == 1 else m.channels ~ ' ' ~ translate('channels')}) }}</p>
+{% set level = m.loudness %}{% set stereo = m.stereo %}{% set dc = m.channels_detail|map(attribute='dc_offset_dbfs')|max %}
+<dl class="metric-grid">
+<div><dt>{{ translate('True peak') }}</dt><dd>{{ '%.2f'|format(m.true_peak_dbtp) }} dBTP</dd></div>
+<div><dt>{{ translate('Sample peak') }}</dt><dd>{{ '%.2f'|format(m.sample_peak_dbfs) }} dBFS</dd></div>
+{% if level.short_term_max_lufs is not none %}<div><dt>{{ translate('Loudest 3 seconds') }}</dt><dd>{{ '%.1f'|format(level.short_term_max_lufs) }} LUFS</dd></div>{% endif %}
+{% if level.momentary_max_lufs is not none %}<div><dt>{{ translate('Loudest moment') }}</dt><dd>{{ '%.1f'|format(level.momentary_max_lufs) }} LUFS</dd></div>{% endif %}
+<div><dt>{{ translate('Crest factor') }}</dt><dd>{% if m.crest_factor_db is not none %}{{ '%.1f'|format(m.crest_factor_db) }} dB{% else %}—{% endif %}</dd></div>
+<div><dt>RMS</dt><dd>{{ '%.1f'|format(m.rms_dbfs) }} dBFS</dd></div>
+{% if stereo %}
+<div><dt>{{ translate('Left / right balance') }}</dt><dd>{% if stereo.balance_db is none %}—{% elif stereo.balance_db|abs < 0.1 %}{{ translate('Centred') }}{% else %}{{ translate_format('Left +{db} dB' if stereo.balance_db > 0 else 'Right +{db} dB', {'db': '%.1f'|format(stereo.balance_db|abs)}) }}{% endif %}</dd></div>
+<div><dt>{{ translate('Stereo correlation') }}</dt><dd>{% if stereo.correlation is not none %}{{ '%.2f'|format(stereo.correlation) }}{% else %}—{% endif %}</dd></div>
+<div><dt>{{ translate('Change in mono') }}</dt><dd>{% if stereo.mono_change_db is not none %}{{ '%.1f'|format(stereo.mono_change_db) }} dB{% else %}—{% endif %}</dd></div>
+{% endif %}
+<div><dt>{{ translate('DC offset') }}</dt><dd>{% if dc <= -90 %}{{ translate('Absent') }}{% else %}{{ '%.1f'|format(dc) }} dBFS{% endif %}</dd></div>
+{% set clip = m.clipping %}
+<div{% if clip.runs %} class="metric-alert"{% endif %}><dt>{{ translate('Clipping') }}</dt><dd>{% if clip.runs %}{% set first = clip.first_seconds[0] %}{{ translate_format('{count} points, first at {time}', {'count': clip.runs, 'time': '%d:%02d'|format(first // 60, first % 60)}) }}{% else %}{{ translate('Absent') }}{% endif %}</dd></div>
+{% if m.over_full_scale %}<div class="metric-alert"><dt>{{ translate('Over full scale') }}</dt><dd>{{ translate_format('{count} samples', {'count': m.over_full_scale}) }}</dd></div>{% endif %}
+</dl>
+{% if m.true_peak_differs %}<p class="sub">{{ translate_format('The true peak in the row above ({loudnorm} dBTP) comes from the normalization measure, which reads high on bright content. Measured here with 4x oversampling: {measured} dBTP.', {'loudnorm': '%.2f'|format(m.loudnorm_true_peak_dbtp), 'measured': '%.2f'|format(m.true_peak_dbtp)}) }}</p>{% endif %}
+</section>
+{% elif measure %}{% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('source_media_id', 'equalto', media.id)|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
+<p class="sub metric-missing">{% if measuring %}{{ translate('Detailed measurements in progress.') }}{% else %}{{ translate('Detailed measurements not taken yet for this version.') }} <button type="button" class="btn-link" data-loudness="{{ media.id }}">{{ translate('Measure now') }}</button>{% endif %}</p>
+{% endif %}{% endmacro %}
 {% block title %}{{ track.title }} · sonarpush{% endblock %}
 {% block body_class %}dossier-page{% endblock %}
 {% block page_header %}{% endblock %}
@@ -235,6 +264,7 @@
       </section>
       {% endif %}
     </div>
+    {{ technical_metrics(media, media_loudness) }}
     {% if not media_loudness and info.get('loudness_profile') %}
     {% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
     {% if measuring %}

@@ -60,6 +60,7 @@ from app.services import (
     eq_mastering,
     image_channels,
     loudness,
+    master_metrics,
     mastering,
     mp3_export,
     music_analysis,
@@ -138,6 +139,12 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         "selected_master": bool(track and track.selected_master_media_id == media.id),
         "selected_cover": bool(track and track.selected_cover_media_id == media.id),
         "loudness": measure,
+        # Misure tecniche sul file intero (SIP-0104).
+        "metrics": master_metrics.payload(
+            master_metrics.analysis_for(session, media), measure
+        )
+        if media.role == "master"
+        else None,
         # Riferimenti per la forma d'onda del master (SIP-0079): dove il
         # guadagno previsto porterebbe il segnale oltre il tetto.
         "peak_marks": loudness.peak_marks(measure),

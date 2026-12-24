@@ -1270,6 +1270,15 @@ a.row-next:hover { color: var(--brand); }
 @media (min-width: 1050px) {
   .studio-graphs:has(.peak-panel) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Measurements on the whole file (SIP-0104): the same label-over-value
+   readout as the bandwidth bands, under the two graphs. */
+.metric-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }
+.metric-panel h4 { margin: 0 0 2px; }
+.metric-panel > .sub { margin: 0 0 12px; }
+.metric-panel .metric-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 20px; }
+.metric-panel .metric-alert dt, .metric-panel .metric-alert dd { color: #ffb4b8; }
+.metric-panel > .sub:last-child { margin: 14px 0 0; max-width: 75ch; }
+.metric-missing { margin: 14px 0 0; }
 .studio-format { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-inline-start: auto; font-size: 13px; }
 .studio-resolution { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; cursor: help; }
 @media (max-width: 1280px) {
