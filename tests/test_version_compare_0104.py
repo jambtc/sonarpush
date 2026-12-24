@@ -205,7 +205,7 @@ def test_comparison_facts_hold_only_measured_differences():
     assert "True peak: A 0.25 dBTP, B -1.20 dBTP, B meno A -1.45 dBTP" in facts
     # Misure che mancano a una delle due versioni non entrano.
     assert "Crest factor" not in facts
-    assert "la versione A si abbassa di 2.0 dB" in facts
+    assert "il lettore abbassa la versione A di 2.0 dB e lascia la B com'e'" in facts
 
 
 def test_no_measured_difference_no_facts():

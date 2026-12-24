@@ -1282,7 +1282,7 @@ a.row-next:hover { color: var(--brand); }
 .metric-panel .metric-grid > div { flex: 0 0 auto; }
 .metric-panel .metric-grid :is(dt, dd) { white-space: nowrap; overflow-wrap: normal; }
 .metric-panel .metric-alert dt, .metric-panel .metric-alert dd { color: #ffb4b8; }
-.metric-panel > .sub:last-child { margin: 14px 0 0; max-width: 75ch; }
+.metric-panel > .sub:last-child { margin: 14px 0 0; }
 .metric-missing { margin: 14px 0 0; }
 /* Energy by band (SIP-0104 phase 5): one bar per musical band, 0 dB at the top
    is the strongest band, -40 dB or less sits on the baseline. */
@@ -1304,9 +1304,9 @@ a.row-next:hover { color: var(--brand); }
 .validation-levels [data-ok=yes] svg { color: #66e4bf; }
 .validation-levels [data-ok=no] svg { color: #ffb4b8; }
 .validation-levels [data-ok=unknown] { color: #b4bdce; }
-.validation-panel > .sub { margin: 0; max-width: 75ch; }
+.validation-panel > .sub { margin: 0; }
 .explain-block { margin-top: 12px; }
-.explain-text { max-width: 70ch; line-height: 1.6; white-space: pre-line; margin: 0 0 4px; }
+.explain-text { line-height: 1.6; white-space: pre-line; margin: 0 0 4px; }
 /* Two versions side by side (SIP-0104 phase 6). B keeps the colour of the
    single-version bars, A is the muted reference. */
 .version-compare { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }
@@ -1350,7 +1350,7 @@ a.row-next:hover { color: var(--brand); }
 .advice-block { margin: 0 0 22px; }
 .advice-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid #2c3242; }
 .advice { padding: 12px 2px 14px; border-bottom: 1px solid #2c3242; }
-.advice p { margin: 4px 0 0; max-width: 75ch; }
+.advice p { margin: 4px 0 0; }
 .advice-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .advice .advice-head { margin: 0; }
 .advice-values b { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -1361,7 +1361,7 @@ a.row-next:hover { color: var(--brand); }
    panel is already a card). */
 .advice-editor { margin: 8px 0 0; }
 .advice-editor .advice-file { color: #b4bed0; font-size: 13px; }
-.advice-editor ol { margin: 4px 0 0; padding-inline-start: 1.4rem; max-width: 75ch; }
+.advice-editor ol { margin: 4px 0 0; padding-inline-start: 1.4rem; }
 .advice-editor li { margin: 3px 0 0; padding-inline-start: 2px; }
 .advice-editor li::marker { color: #9087ff; font-family: var(--font-mono); font-size: 12px; }
 .advice-fallback { color: #b4bed0; font-size: 13px; }
