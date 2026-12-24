@@ -1276,7 +1276,11 @@ a.row-next:hover { color: var(--brand); }
 .metric-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }
 .metric-panel h4 { margin: 0 0 2px; }
 .metric-panel > .sub { margin: 0 0 12px; }
-.metric-panel .metric-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 20px; }
+/* One strip of measurements: each one as wide as its own text, never broken
+   inside; on a narrow screen a whole measurement moves to the next line. */
+.metric-panel .metric-grid { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.metric-panel .metric-grid > div { flex: 0 0 auto; }
+.metric-panel .metric-grid :is(dt, dd) { white-space: nowrap; overflow-wrap: normal; }
 .metric-panel .metric-alert dt, .metric-panel .metric-alert dd { color: #ffb4b8; }
 .metric-panel > .sub:last-child { margin: 14px 0 0; max-width: 75ch; }
 .metric-missing { margin: 14px 0 0; }
