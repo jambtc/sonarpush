@@ -68,7 +68,6 @@
     // pannello (SIP-0043). In quel caso si apre il pannello che la contiene e
     // ci si porta sopra; ricadere sul primo tab significava uscire da dove si
     // stava guardando.
-    if (id === 'copertina') id = 'foto';
     if (id && !tabs.some(t => t.dataset.tab === id)) {
       const inner = document.getElementById(id);
       const owner = inner && inner.closest('.dossier-panel');
@@ -1392,6 +1391,115 @@
     });
   });
 
+  // Spiegazione a parole (SIP-0104 fase 8): chiesta dall'autore, scritta
+  // dall'IA dalle misure gia' calcolate. Il server scarta i valori inventati.
+  document.querySelectorAll('[data-explain]').forEach(block => {
+    const run = block.querySelector('[data-explain-run]');
+    const text = block.querySelector('[data-explain-text]');
+    const note = block.querySelector('[data-explain-note]');
+    const error = block.querySelector('[data-explain-error]');
+    run.addEventListener('click', async () => {
+      const label = run.textContent;
+      run.disabled = true;
+      run.textContent = run.dataset.labelBusy;
+      error.hidden = true;
+      try {
+        const data = await api(`/api/catalog/media/${block.dataset.explain}/explanation`, {});
+        text.textContent = data.text;
+        text.hidden = false;
+        note.hidden = false;
+      } catch (failure) {
+        error.textContent = failure.message;
+        error.hidden = false;
+      } finally {
+        run.disabled = false;
+        run.textContent = label;
+      }
+    });
+  });
+
+  // Confronto tra versioni (SIP-0104 fase 6): scegliere una versione ricarica
+  // la pagina sulla coppia nuova; non e' una modifica da salvare.
+  document.querySelectorAll('[data-compare-form]').forEach(form => {
+    form.addEventListener('change', () => {
+      dirtyForms.delete(form);
+      submitting = true;
+      form.submit();
+    });
+  });
+
+  // Ascolto A/B a volume compensato: la versione piu' forte si abbassa fino al
+  // loudness dell'altra. Il passaggio fra A e B tiene il punto di ascolto.
+  document.querySelectorAll('[data-ab]').forEach(box => {
+    const players = {
+      a: box.querySelector('[data-ab-track="a"]'),
+      b: box.querySelector('[data-ab-track="b"]'),
+    };
+    const gains = { a: Number(box.dataset.gainA) || 0, b: Number(box.dataset.gainB) || 0 };
+    const play = box.querySelector('[data-ab-play]');
+    const seek = box.querySelector('[data-ab-seek]');
+    const time = box.querySelector('[data-ab-time]');
+    const picks = box.querySelectorAll('[data-ab-pick]');
+    const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+    let current = 'a';
+    let context = null;
+    // Il guadagno passa da Web Audio: su iPhone il volume dell'elemento audio
+    // non si puo' cambiare. Senza Web Audio si ripiega sul volume.
+    const route = () => {
+      if (context) return;
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) {
+        Object.entries(players).forEach(([side, audio]) => { audio.volume = Math.min(1, 10 ** (gains[side] / 20)); });
+        context = {};
+        return;
+      }
+      context = new Context();
+      Object.entries(players).forEach(([side, audio]) => {
+        const gain = context.createGain();
+        gain.gain.value = 10 ** (gains[side] / 20);
+        context.createMediaElementSource(audio).connect(gain).connect(context.destination);
+      });
+    };
+    const showPlaying = playing => {
+      play.setAttribute('aria-label', playing ? play.dataset.labelPause : play.dataset.labelPlay);
+      play.querySelector('use').setAttribute('href', `/static/icons.svg#${playing ? 'pause' : 'play'}`);
+    };
+    play.addEventListener('click', async () => {
+      route();
+      if (context.state === 'suspended') await context.resume();
+      const audio = players[current];
+      if (audio.paused) await audio.play(); else audio.pause();
+    });
+    picks.forEach(button => button.addEventListener('click', async () => {
+      const next = button.dataset.abPick;
+      if (next === current) return;
+      const from = players[current];
+      const to = players[next];
+      const playing = !from.paused;
+      from.pause();
+      to.currentTime = from.currentTime;
+      current = next;
+      picks.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      if (playing) await to.play();
+    }));
+    Object.entries(players).forEach(([side, audio]) => {
+      audio.addEventListener('loadedmetadata', () => {
+        seek.max = String(Math.max(Number(seek.max), audio.duration || 0));
+      });
+      audio.addEventListener('timeupdate', () => {
+        if (side !== current) return;
+        seek.value = String(audio.currentTime);
+        time.value = clock(audio.currentTime);
+      });
+      audio.addEventListener('play', () => { if (side === current) showPlaying(true); });
+      audio.addEventListener('pause', () => { if (side === current) showPlaying(false); });
+    });
+    seek.addEventListener('input', () => {
+      Object.values(players).forEach(audio => { audio.currentTime = Number(seek.value); });
+      time.value = clock(Number(seek.value));
+    });
+  });
+
   // Kit di pubblicazione manuale (SIP-0037): la copia avviene solo su gesto
   // esplicito, con l'API standard del browser.
   document.querySelectorAll('[data-publish-block]').forEach(block => {
@@ -1614,6 +1722,38 @@
   document.querySelectorAll('[data-loudness]').forEach(el => action(el, async () => {
     await api(`/api/catalog/media/${el.dataset.loudness}/loudness`, {}); location.reload();
   }));
+  // Mastering reference of the track (SIP-0104): a listed profile is saved as
+  // soon as it is picked; Custom first asks for its three values.
+  document.querySelectorAll('[data-mastering-profile]').forEach(form => {
+    const select = form.querySelector('select[name="id"]');
+    const custom = form.querySelector('[data-profile-custom]');
+    const save = async body => {
+      await api(`/api/catalog/tracks/${form.dataset.masteringProfile}/mastering-profile`, body, 'PUT');
+      dirtyForms.delete(form);
+      submitting = true;
+      location.reload();
+    };
+    select?.addEventListener('change', async () => {
+      if (select.value === 'custom') {
+        custom.hidden = false;
+        custom.querySelector('input')?.focus();
+        return;
+      }
+      custom.hidden = true;
+      select.disabled = true;
+      try { await save({ id: select.value }); }
+      catch (error) { select.disabled = false; show(error.message, true); }
+    });
+    action(form, async () => {
+      const data = new FormData(form);
+      await save({
+        id: 'custom',
+        loudness_min: Number(data.get('loudness_min')),
+        loudness_max: Number(data.get('loudness_max')),
+        true_peak_ceiling: Number(data.get('true_peak_ceiling')),
+      });
+    });
+  });
   const backingRoot = document.querySelector('[data-stem-backing]');
   const backingButton = backingRoot?.querySelector('[data-backing-generate]');
   const backingSelect = backingRoot?.querySelector('[data-backing-target]');
@@ -1886,6 +2026,13 @@
     const deps = await api(`/api/catalog/tracks/${track}/archive-dependencies`, undefined, 'GET');
     if (!await window.sonarpushConfirm(`Eliminare definitivamente tutti i file audio del brano? ${deps.length} originali audio, master e stem, con relative copie audio generate. Immagini, copertine, video e documenti resteranno. L'operazione non può essere annullata.`, { requiredText: 'ELIMINA' })) return;
     await api(`/api/catalog/tracks/${track}/archive`, { confirm: true, confirmation: 'ELIMINA' }, 'DELETE'); location.reload();
+  });
+  const deleteTrack = document.querySelector('#delete-track');
+  if (deleteTrack) action(deleteTrack, async () => {
+    const title = deleteTrack.dataset.trackTitle || 'questo brano';
+    if (!await window.sonarpushConfirm(`Eliminare definitivamente “${title}” con tutti i suoi file, versioni e collegamenti? L'operazione non può essere annullata.`, { requiredText: 'ELIMINA' })) return;
+    await api(`/api/tracks/${track}`, { expected_updated_at: deleteTrack.dataset.updatedAt, confirmation: 'ELIMINA' }, 'DELETE');
+    location.assign('/');
   });
   document.querySelectorAll('[data-transfer]').forEach(el => action(el, async () => {
     if (!await window.sonarpushConfirm('Confermi archivio persistente e download del master? La copia legacy conserva la scadenza originale.')) return;

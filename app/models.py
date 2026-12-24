@@ -133,6 +133,9 @@ class Track(Base):
     )
 
     catalog: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    # Profilo di mastering scelto dall'autore (SIP-0104): un riferimento
+    # artistico, distinto da quello di piattaforma della normalizzazione.
+    mastering_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     music_style_analysis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     music_style_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     music_style_lyrics: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -231,7 +234,6 @@ class Asset(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-
 
 
 class Campaign(Base):
@@ -600,6 +602,27 @@ class MasterLoudnessAnalysis(Base):
     loudness_status: Mapped[str] = mapped_column(String(24))
     peak_status: Mapped[str] = mapped_column(String(24))
     measured: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class MasterTechnicalAnalysis(Base):
+    """Misure tecniche immutabili di una versione master (SIP-0104).
+
+    Non dipendono dal profilo di loudness: sono proprieta' del file.
+    """
+
+    __tablename__ = "master_technical_analyses"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    media_id: Mapped[int] = mapped_column(
+        ForeignKey("track_media.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[str] = mapped_column(String(40))
+    metrics: Mapped[dict] = mapped_column(JSON)
+    # Spiegazione a parole dell'LLM (fase 8): facoltativa, rigenerabile, mai
+    # una misura. Legata al profilo con cui e' stata scritta.
+    explanation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -19,6 +19,135 @@
 {#- The master a material was made from, and a warning when it is no longer
     the active one (SIP-0098). Nothing for materials without a known master. -#}
 {% macro origin(source_id, when) %}{% set master = info.master_origins.get(source_id) if source_id else none %}{% if master %}<p class="origin{{ ' origin-stale' if not master.active }}" data-origin="{{ source_id }}"><span>{{ translate('From') }} <strong>{{ master.filename }}</strong></span> <span class="origin-meta">v{{ master.version }}{% if when %} · {{ when|local_time }}{% endif %}</span>{% if not master.active %}<span class="origin-warning">{{ translate('Made from an earlier master, not the active one: make it again.') }}</span>{% endif %}</p>{% endif %}{% endmacro %}
+{#- A text from the advice engine: an English key with its values. -#}
+{% macro tx(text) %}{{ translate_format(text.key, text.params) if text.params else translate(text.key) }}{% endmacro %}
+{#- Measurements on the whole file (SIP-0104). First what to do, against the
+    reference the author picked; then the numbers, with no verdict of their
+    own: clipping, the one objective defect, is the only value with a colour. -#}
+{% macro technical_metrics(media, measure) %}{% set m = media.get('metrics') %}{% if m %}
+<section class="metric-panel" data-metrics="{{ media.id }}">
+{% set profile = info.mastering_profile %}
+<form class="profile-pick" data-mastering-profile="{{ track.id }}">
+<label for="profile-{{ media.id }}">{{ translate('Reference') }}</label>
+<select id="profile-{{ media.id }}" name="id">{% for choice in info.mastering_profiles %}<option value="{{ choice.id }}"{{ ' selected' if choice.id == profile.id }}>{{ translate(choice.name) }}</option>{% endfor %}</select>
+<span class="profile-range">{{ translate_format('{low} to {high} LUFS · ceiling {ceiling} dBTP', {'low': '%.1f'|format(profile.loudness_min), 'high': '%.1f'|format(profile.loudness_max), 'ceiling': '%.1f'|format(profile.true_peak_ceiling)}) }}</span>
+<span class="profile-custom" data-profile-custom{{ ' hidden' if profile.id != 'custom' }}>
+<label>{{ translate('From') }} <input type="number" name="loudness_min" step="0.5" min="-30" max="-5" value="{{ profile.loudness_min }}" required></label>
+<label>{{ translate('to') }} <input type="number" name="loudness_max" step="0.5" min="-30" max="-5" value="{{ profile.loudness_max }}" required> LUFS</label>
+<label>{{ translate('Ceiling') }} <input type="number" name="true_peak_ceiling" step="0.1" min="-6" max="0" value="{{ profile.true_peak_ceiling }}" required> dBTP</label>
+<button type="submit" class="button button-ghost">{{ translate('Save') }}</button>
+</span>
+</form>
+<div class="advice-block" role="region" aria-label="{{ translate('What to do') }}">
+<h4>{{ translate('What to do') }}</h4>
+{% if media.advice %}<ol class="advice-list">
+{% for item in media.advice %}{% set severity = {'relevant': ('failed', 'Relevant technical problem'), 'recommended': ('needs_correction', 'Correction recommended'), 'observation': ('superseded', 'Note')}[item.severity] %}
+<li class="advice" data-advice="{{ item.code }}">
+<p class="advice-head"><span class="state state-{{ severity[0] }}">{{ translate(severity[1]) }}</span> <strong>{{ tx(item.title) }}</strong></p>
+{% if item.description %}<p>{{ tx(item.description) }}</p>{% endif %}
+{% if item.measured %}<p class="advice-values">{{ translate('Measured') }} <b>{{ tx(item.measured) }}</b>{% if item.desired %} · {{ translate('Target') }} <b>{{ tx(item.desired) }}</b>{% endif %}</p>{% endif %}
+{% if item.action %}<p class="advice-action">{{ tx(item.action) }}</p>{% endif %}
+{% set editor = item.get('audacity') %}{% if editor %}<div class="advice-editor" data-audacity-file="{{ editor.file }}">
+<p class="advice-file">{{ translate_format('In Audacity, open {file}', {'file': editor.file}) }}</p>
+<ol>{% for step in editor.steps %}<li>{{ tx(step) }}</li>{% endfor %}<li>{{ tx(editor.export) }}</li></ol>
+{% if editor.fallback %}<p class="advice-fallback">{{ tx(editor.fallback) }}</p>{% endif %}
+</div>{% endif %}
+{% if item.expected %}<p class="advice-expected">{{ translate('Expected, to check by uploading the new file:') }} true peak {{ '%.2f'|format(item.expected.true_peak_dbtp) }} dBTP{% if item.expected.integrated_lufs is not none %} · {{ '%.1f'|format(item.expected.integrated_lufs) }} LUFS{% endif %}</p>{% endif %}
+{% if item.causes %}<p class="advice-causes">{{ translate('Possible causes:') }} {% for cause in item.causes %}{{ tx(cause) }}{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% for warning in item.contraindications %}<p class="advice-contra">{{ tx(warning) }}</p>{% endfor %}
+</li>{% endfor %}
+</ol>
+{% else %}<p class="sub">{{ translate_format('Nothing to fix for the {profile} reference.', {'profile': translate(profile.name)}) }}</p>{% endif %}
+</div>
+<h4>{{ translate('Detailed measurements') }}</h4>
+<p class="sub">{{ translate_format('Measured on the whole file · {rate} kHz · {channels}', {'rate': (m.sample_rate / 1000)|round(1), 'channels': translate('stereo') if m.channels == 2 else translate('mono') if m.channels == 1 else m.channels ~ ' ' ~ translate('channels')}) }}</p>
+{% set level = m.loudness %}{% set stereo = m.stereo %}{% set dc = m.channels_detail|map(attribute='dc_offset_dbfs')|max %}
+<dl class="metric-grid">
+<div><dt>{{ translate('True peak') }}</dt><dd>{{ '%.2f'|format(m.true_peak_dbtp) }} dBTP</dd></div>
+<div><dt>{{ translate('Sample peak') }}</dt><dd>{{ '%.2f'|format(m.sample_peak_dbfs) }} dBFS</dd></div>
+{% if level.short_term_max_lufs is not none %}<div><dt>{{ translate('Loudest 3 seconds') }}</dt><dd>{{ '%.1f'|format(level.short_term_max_lufs) }} LUFS</dd></div>{% endif %}
+{% if level.momentary_max_lufs is not none %}<div><dt>{{ translate('Loudest moment') }}</dt><dd>{{ '%.1f'|format(level.momentary_max_lufs) }} LUFS</dd></div>{% endif %}
+<div><dt>{{ translate('Crest factor') }}</dt><dd>{% if m.crest_factor_db is not none %}{{ '%.1f'|format(m.crest_factor_db) }} dB{% else %}—{% endif %}</dd></div>
+<div><dt>RMS</dt><dd>{{ '%.1f'|format(m.rms_dbfs) }} dBFS</dd></div>
+{% if stereo %}
+<div><dt>{{ translate('Left / right balance') }}</dt><dd>{% if stereo.balance_db is none %}—{% elif stereo.balance_db|abs < 0.1 %}{{ translate('Centred') }}{% else %}{{ translate_format('Left +{db} dB' if stereo.balance_db > 0 else 'Right +{db} dB', {'db': '%.1f'|format(stereo.balance_db|abs)}) }}{% endif %}</dd></div>
+<div><dt>{{ translate('Stereo correlation') }}</dt><dd>{% if stereo.correlation is not none %}{{ '%.2f'|format(stereo.correlation) }}{% else %}—{% endif %}</dd></div>
+<div><dt>{{ translate('Change in mono') }}</dt><dd>{% if stereo.mono_change_db is not none %}{{ '%.1f'|format(stereo.mono_change_db) }} dB{% else %}—{% endif %}</dd></div>
+{% endif %}
+<div><dt>{{ translate('DC offset') }}</dt><dd>{% if dc <= -90 %}{{ translate('Absent') }}{% else %}{{ '%.1f'|format(dc) }} dBFS{% endif %}</dd></div>
+{% set clip = m.clipping %}
+<div{% if clip.runs %} class="metric-alert"{% endif %}><dt>{{ translate('Clipping') }}</dt><dd>{% if clip.runs %}{% set first = clip.first_seconds[0] %}{{ translate_format('{count} points, first at {time}', {'count': clip.runs, 'time': '%d:%02d'|format(first // 60, first % 60)}) }}{% else %}{{ translate('Absent') }}{% endif %}</dd></div>
+{% if m.over_full_scale %}<div class="metric-alert"><dt>{{ translate('Over full scale') }}</dt><dd>{{ translate_format('{count} samples', {'count': m.over_full_scale}) }}</dd></div>{% endif %}
+</dl>
+{#- Le bande sono una misura; cosa vogliano dire si decide ascoltando. Una
+    banda senza valore e' oltre la frequenza di campionamento del file. -#}
+{% set bands = m.bands|selectattr('level_db', 'ne', none)|list %}
+{% if bands %}
+<h4>{{ translate('Energy by band') }}</h4>
+<p class="sub">{{ translate('Whole track, per octave: 0 dB is the strongest band. Less energy above 12 kHz is normal for many instruments, and for AI-made or stem-separated tracks.') }}</p>
+<ol class="band-bars" aria-label="{{ translate('Energy by band') }}">{% for band in bands %}<li style="--level: {{ [0, 100 + band.level_db * 2.5]|max }}%" title="{{ translate(band.name) }} · {{ band.low_hz }}–{{ band.high_hz }} Hz"><span class="band-bar" aria-hidden="true"></span><strong aria-hidden="true">{{ '%.0f'|format(band.level_db) }}</strong><small aria-hidden="true">{{ band.label }}</small><span class="sr-only">{{ translate(band.name) }}, {{ band.low_hz }}–{{ band.high_hz }} Hz: {{ '%.1f'|format(band.level_db) }} dB</span></li>{% endfor %}</ol>
+{% endif %}
+{% if m.true_peak_differs %}<p class="sub">{{ translate_format('The true peak in the row above ({loudnorm} dBTP) comes from the normalization measure, which reads high on bright content. Measured here with 4x oversampling: {measured} dBTP.', {'loudnorm': '%.2f'|format(m.loudnorm_true_peak_dbtp), 'measured': '%.2f'|format(m.true_peak_dbtp)}) }}</p>{% endif %}
+</section>
+{% elif measure %}{% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('source_media_id', 'equalto', media.id)|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
+<p class="sub metric-missing">{% if measuring %}{{ translate('Detailed measurements in progress.') }}{% else %}{{ translate('Detailed measurements not taken yet for this version.') }} <button type="button" class="btn-link" data-loudness="{{ media.id }}">{{ translate('Measure now') }}</button>{% endif %}</p>
+{% endif %}{% endmacro %}
+{#- The state of a version (SIP-0104 phase 7): requirements of the file kept
+    apart from the platforms' reference and from the author's profile. The
+    LLM may explain it in plain words (phase 8); it never adds a number. -#}
+{% macro validation_panel(media) %}{% set v = media.get('validation') %}{% if v %}
+{% set chip = {'ready': 'state-accepted', 'notes': 'state-running', 'fix': 'state-needs_correction', 'issue': 'state-failed'}[v.state] %}
+<section class="validation-panel" data-validation="{{ v.state }}" aria-labelledby="validation-{{ media.id }}">
+<div class="studio-row"><h4 id="validation-{{ media.id }}">{{ translate('Check before publishing') }}</h4><span class="state {{ chip }}">{{ translate(v.label) }}</span></div>
+<dl class="validation-levels">
+{% for level, title in [('mandatory', 'File requirements'), ('platform', 'Platform reference'), ('artistic', 'Your profile')] %}
+<div><dt>{{ translate(title) }}</dt><dd><ul>{% for check in v.levels[level] %}<li data-ok="{{ 'unknown' if check.ok is none else ('yes' if check.ok else 'no') }}"><svg aria-hidden="true"><use href="/static/icons.svg#{{ 'check' if check.ok else 'close' if check.ok is not none else 'more' }}"></use></svg><span>{% if check.key == 'profile' %}{{ translate_format(check.label, {'profile': translate(check.params.profile)}) }}{% else %}{{ translate_format(check.label, check.params) }}{% endif %}</span><span class="sr-only">: {{ translate('not measured') if check.ok is none else translate('yes') if check.ok else translate('no') }}</span></li>{% endfor %}</ul></dd></div>
+{% endfor %}
+</dl>
+<p class="sub">{{ translate('Only the file requirements are about the file: platforms adjust the volume on their own, and the profile is your choice. Which version becomes the master is up to you.') }}</p>
+{% if info.llm_enabled and media.get('metrics') %}{% set explanation = media.get('explanation') %}
+<div class="explain-block" data-explain="{{ media.id }}">
+<p class="explain-text" data-explain-text{% if not explanation %} hidden{% endif %}>{{ explanation.text if explanation else '' }}</p>
+<p class="sub" data-explain-note{% if not explanation %} hidden{% endif %}>{{ translate('Written by the AI from the measurements above: it adds no numbers and does not replace listening.') }}</p>
+<button type="button" class="btn-link" data-explain-run data-label-busy="{{ translate('Writing the explanation…') }}">{{ translate('Explain again') if explanation else translate('Explain it in plain words') }}</button>
+<p class="error" data-explain-error role="alert" hidden></p>
+</div>
+{% endif %}
+</section>{% endif %}{% endmacro %}
+{#- Two versions side by side (SIP-0104 phase 6): only measured differences,
+    and listening at the same loudness, so the louder one does not win. -#}
+{% macro overs_cell(overs) %}{% if not overs %}—{% elif overs.count == 0 %}0{% elif overs.count == 1 %}1 · {{ overs.first }}{% else %}{{ overs.count }} · {{ overs.first }}–{{ overs.last }}{% endif %}{% endmacro %}
+{% macro version_comparison(cmp) %}{% set a = cmp.a %}{% set b = cmp.b %}{% set listening = cmp.listening %}
+<section class="version-compare" data-version-compare aria-labelledby="compare-title">
+<h4 id="compare-title">{{ translate('Compare two versions') }}</h4>
+<form class="compare-pick" method="get" action="/brani/{{ track.id }}#audio-file" data-compare-form>
+{% for side, chosen in [('a', a), ('b', b)] %}<label><span class="compare-side">{{ side|upper }}</span><select name="compare_{{ side }}">{% for row in cmp.choices %}<option value="{{ row.id }}"{{ ' selected' if row.id == chosen.id }}>v{{ row.version }} · {{ row.filename }}{% if row.selected_master %} · {{ translate('active') }}{% endif %}</option>{% endfor %}</select></label>{% endfor %}
+<noscript><button type="submit">{{ translate('Compare') }}</button></noscript>
+</form>
+<div class="ab-player" data-ab data-gain-a="{{ listening.a_db }}" data-gain-b="{{ listening.b_db }}">
+<audio preload="metadata" src="/api/catalog/media/{{ a.id }}/preview" data-ab-track="a"></audio>
+<audio preload="metadata" src="/api/catalog/media/{{ b.id }}/preview" data-ab-track="b"></audio>
+<button type="button" class="ab-play" data-ab-play aria-label="{{ translate('Play') }}" data-label-play="{{ translate('Play') }}" data-label-pause="{{ translate('Pause') }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>
+<div class="ab-switch" role="group" aria-label="{{ translate('Version playing') }}"><button type="button" data-ab-pick="a" aria-pressed="true">A</button><button type="button" data-ab-pick="b" aria-pressed="false">B</button></div>
+<input type="range" min="0" max="0" step="0.1" value="0" data-ab-seek aria-label="{{ translate('Position') }}"><output data-ab-time>0:00</output>
+</div>
+<p class="sub">{% if not listening.matched %}{{ translate('Volume not matched: one version has no loudness measure yet.') }}{% elif listening.lowered %}{{ translate_format('While listening, {side} is turned down by {db} dB to match the other: louder is not better.', {'side': listening.lowered|upper, 'db': '%.1f'|format(-(listening.a_db if listening.lowered == 'a' else listening.b_db))}) }}{% else %}{{ translate('Both versions play at the same loudness.') }}{% endif %}</p>
+<table class="compare-table">
+<thead><tr><th scope="col">{{ translate('Measure') }}</th><th scope="col">A · v{{ a.version }}</th><th scope="col">B · v{{ b.version }}</th><th scope="col">{{ translate('B minus A') }}</th></tr></thead>
+<tbody>
+{% for row in cmp.rows %}{% set fmt = '%.' ~ row.digits ~ 'f' %}
+<tr><th scope="row">{{ translate(row.label) }}</th><td>{% if row.a is not none %}{{ fmt|format(row.a) }} {{ row.unit }}{% else %}—{% endif %}</td><td>{% if row.b is not none %}{{ fmt|format(row.b) }} {{ row.unit }}{% else %}—{% endif %}</td><td>{% if row.delta is not none %}{{ ('%+.' ~ row.digits ~ 'f')|format(row.delta) }}{% else %}—{% endif %}</td></tr>
+{% endfor %}
+{% set oa = cmp.overs.a %}{% set ob = cmp.overs.b %}
+{% if oa or ob %}<tr><th scope="row">{{ translate_format('Moments over {ceiling} dBTP', {'ceiling': '%.1f'|format((oa or ob).ceiling)}) }}</th><td>{{ overs_cell(oa) }}</td><td>{{ overs_cell(ob) }}</td><td>{% if oa and ob %}{{ '%+d'|format(ob.count - oa.count) }}{% else %}—{% endif %}</td></tr>{% endif %}
+</tbody>
+</table>
+{% if cmp.bands %}
+<h5>{{ translate('Energy by band') }} <span class="band-key band-key-a" aria-hidden="true"></span>A <span class="band-key" aria-hidden="true"></span>B</h5>
+<ol class="band-bars band-pairs" aria-label="{{ translate('Energy by band') }}">{% for band in cmp.bands %}<li title="{{ translate(band.name) }} · {{ band.low_hz }}–{{ band.high_hz }} Hz"><span class="band-pair" aria-hidden="true"><span class="band-bar band-a" style="--level: {{ [0, 100 + band.a * 2.5]|max }}%"></span><span class="band-bar" style="--level: {{ [0, 100 + band.b * 2.5]|max }}%"></span></span><strong aria-hidden="true">{{ '%+.0f'|format(band.delta) if band.delta|abs >= 0.5 else '0' }}</strong><small aria-hidden="true">{{ band.label }}</small><span class="sr-only">{{ translate(band.name) }}, {{ band.low_hz }}–{{ band.high_hz }} Hz: A {{ '%.1f'|format(band.a) }} dB, B {{ '%.1f'|format(band.b) }} dB</span></li>{% endfor %}</ol>
+{% endif %}
+</section>
+{% endmacro %}
 {% block title %}{{ track.title }} · sonarpush{% endblock %}
 {% block body_class %}dossier-page{% endblock %}
 {% block page_header %}{% endblock %}
@@ -176,8 +305,10 @@
 {% set active_masters = audio_media|selectattr('selected_master')|list %}
 <div class="studio-row"><div><h2>Audio</h2><p class="sub">Lavora, ascolta e scegli la versione definitiva.</p></div>
 {% if chain %}<span class="studio-step">{{ {'upload':'1 · Carica il file','analysis':'2 · Analisi','master':'3 · Master definitivo'}.get(chain.current, 'Audio pronto') }}</span>{% endif %}</div>
-<section id="audio-file" aria-label="File in lavorazione">
-{{ job_failure(info.failures.analysis) }}
+{#- Due tab: prima si legge il file, poi lo si lavora. Il file in lavorazione
+    sta sopra a entrambi, perche' e' lo stesso nei due. Senza file non c'e'
+    niente da dividere. -#}
+{% set audio_tabs = studio %}
 <form id="media-form" class="studio-source{{ ' drop-audio' if not studio }}">
 <input type="hidden" name="role" value="master">
 {% if studio %}
@@ -190,6 +321,9 @@
 <button type="submit" hidden>Carica</button>
 {% if studio %}<button type="button" data-studio-play>▶ Ascolta</button>{% endif %}
 <div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Avanzamento caricamento audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div></form>
+{% if audio_tabs %}<div class="section-index" data-section-index="audio-work" role="tablist" aria-label="{{ translate('Audio work') }}"><button type="button" role="tab" data-section="audio-file" aria-controls="audio-file" aria-selected="true">{{ translate('Technical analysis') }}</button><button type="button" role="tab" data-section="audio-master" aria-controls="audio-master" aria-selected="false">{{ translate('Master and EQ') }}</button></div>{% endif %}
+<section id="audio-file" aria-label="File in lavorazione"{% if audio_tabs %} class="panel-section" data-section-of="audio-work" role="tabpanel"{% endif %}>
+{{ job_failure(info.failures.analysis) }}
 {% if studio %}
 <section class="studio-technical"><div class="studio-row"><strong>Stato tecnico</strong><small>Riferimento −14 LUFS · True peak massimo −1,00 dBTP</small></div>
 {% for label, item in [('Originale',studio.original),('Master',studio.mastered)] if item %}
@@ -221,6 +355,7 @@
 {% for media in versions %}
 <div id="technical-{{ media.id }}" data-technical-version="{{ media.id }}" {{ 'hidden' if not loop.first }}>
   {% set media_loudness = media.get('loudness') %}
+    {{ validation_panel(media) }}
     <div class="studio-graphs">
     {{ spectrum_panel(media, studio.original, "master") if media == studio.mastered else spectrum_panel(media, studio.mastered, "original") }}
       {#- La misura dice quanto, la forma d'onda dove (SIP-0079). I riferimenti
@@ -235,6 +370,7 @@
       </section>
       {% endif %}
     </div>
+    {{ technical_metrics(media, media_loudness) }}
     {% if not media_loudness and info.get('loudness_profile') %}
     {% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
     {% if measuring %}
@@ -247,15 +383,20 @@
 </div>
 {% endfor %}
 </section>
+{% if info.version_compare %}{{ version_comparison(info.version_compare) }}{% endif %}
 {% endif %}
 </section>
-<section id="audio-master" aria-label="Masterizzazione">
+<section id="audio-master" aria-label="Masterizzazione"{% if audio_tabs %} class="panel-section" data-section-of="audio-work" role="tabpanel" hidden{% endif %}>
 {{ job_failure(info.failures.master) }}
 {% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "artwork": ("/api/tracks/%d/artwork?thumbnail=1&v=%d"|format(track.id, track.updated_at.timestamp()|int)) if track_row.has_cover else "", "studio": info.get("audio_studio"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
 </section>
 <details id="audio-delete"><summary>Eliminazione file audio</summary>
 <p>Elimina definitivamente originali audio, master, stem e relative copie audio generate. Immagini, copertine, video e documenti restano disponibili. Non puoi annullare questa operazione.</p>
 {% if info.media|selectattr("role", "in", ["master", "stem"])|selectattr("available")|list %}<button class="danger" type="button" id="delete-archive">Elimina tutti i file audio</button><p class="sub">Per confermare dovrai scrivere ELIMINA.</p>{% else %}<p class="empty">Nessun file audio archiviato da eliminare.</p>{% endif %}
+</details>
+<details id="track-delete"><summary>{{ translate('Track deletion') }}</summary>
+<p>{{ translate('Permanently deletes this track with all its files, versions, jobs and links. If it belongs to a release with other tracks, it is only removed from it. This cannot be undone.') }}</p>
+<button class="danger" type="button" id="delete-track" data-updated-at="{{ track.updated_at.isoformat() }}" data-track-title="{{ track.title }}">{{ translate('Delete track') }}</button><p class="sub">{{ translate('To confirm you will have to type ELIMINA.') }}</p>
 </details>
 {% for job in info.jobs if job.kind not in ['stems', 'stem_midi', 'stem_backing'] and job.state in ['queued','running','cancel_requested'] %}<div class="job-row" data-generation-job="{{ job.id }}"><p><span class="state state-{{ job.state }}">{{ job.state }}</span> <span data-job-phase>{{ job.phase }}</span> · tentativo {{ job.attempt }} {% if job.error %}<span class="error">{{ job.error }}</span>{% endif %}{% if job.state in ['queued','running'] %}<button type="button" data-cancel="{{ job.id }}">Annulla</button>{% elif job.state in ['failed','cancelled'] %}<button type="button" data-retry="{{ job.id }}">Riprova</button>{% endif %}</p>{% if job.kind == 'stems' %}<div class="stem-progress" role="progressbar" aria-label="Avanzamento separazione stem" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}"><span data-job-progress-bar style="--progress: {{ job.progress }}%"></span><strong data-job-progress>{{ job.progress }}%</strong></div>{% endif %}</div>{% endfor %}
 <div class="dossier-advance">{{ advance('foto', 'Immagini e copertina') }}</div>
@@ -640,7 +781,7 @@
 <label><input type="radio" name="promo_gradient" value="ocean" data-gradient-start="#06B6D4" data-gradient-end="#2563EB"><span class="promo-gradient-swatch" style="--gradient-start:#06B6D4;--gradient-end:#2563EB"></span>Oceano</label>
 </div></fieldset><label>Sfocatura sfondo · <output data-promo-blur-value>{{ info.promo_background_blur }}</output><input type="range" name="promo_background_blur" min="0" max="60" step="1" value="{{ info.promo_background_blur }}"{% if promo_busy %} disabled{% endif %}></label>
 </details></article>
-<aside class="studio-preview"><h3>Anteprima</h3><small>9:16 · Video promozionale</small>
+<aside class="studio-preview"><div class="studio-row"><h3>Anteprima</h3><small>9:16 · Video promozionale</small></div>
 <div class="promo-layout-preview" data-promo-layout-preview style="--promo-gradient-start:#1ED760;--promo-gradient-end:#0B8F55"><div class="promo-preview-backdrop" data-promo-preview-backdrop></div><div class="promo-preview-content"><strong class="promo-preview-artist">{{ catalog.artist or 'Artista da indicare' }}</strong><div class="promo-preview-stage"><div class="promo-preview-cover"><video data-promo-preview-video muted loop playsinline preload="metadata" style="display:none"></video><img data-promo-preview-image src="{{ image_state.first_url }}" alt="{{ image_state.first_alt }}"></div></div><strong class="promo-preview-title">{{ info.get('promo_title', track.title[:100]) }}</strong><div class="promo-preview-spectrum" aria-hidden="true">{% for bar in range(18) %}<i style="--bar:{{ 25 + (bar * 17) % 70 }}%"></i>{% endfor %}</div><span class="promo-preview-cta">LISTEN TO SPOTIFY</span></div></div>
 {% if selected_masters %}
 <audio controls preload="metadata" data-promo-audio src="/api/catalog/media/{{ promo_master.id }}/preview">Il browser non supporta l'ascolto.</audio>
@@ -682,7 +823,7 @@
 <label>Sfocatura sfondo · <output data-youtube-blur-value>{{ youtube_settings.get('background_blur', 28) }}</output><input type="range" name="background_blur" min="0" max="60" step="1" value="{{ youtube_settings.get('background_blur', 28) }}"{% if youtube_busy %} disabled{% endif %}></label>
 <p class="sub">Sfondo sfocato facoltativo in tutte le sequenze. Immagine iniziale: 15 secondi. Immagine finale: ultimi 10 secondi. Una scena dura tutto il brano.</p>
 </article>
-<aside class="studio-preview"><h3>Anteprima</h3><small>16:9 · YouTube · Brano completo</small>
+<aside class="studio-preview"><div class="studio-row"><h3>Anteprima</h3><small>16:9 · YouTube · Brano completo</small></div>
 <label>Scena in anteprima<select data-youtube-scene><option value="intro">Inizio · primi 15 secondi</option><option value="canvas">Video / Canvas · parte centrale</option><option value="outro">Finale · ultimi 10 secondi</option></select></label>
 <canvas width="1920" height="1080" data-youtube-preview style="display:block;width:100%;height:auto;background:#000;border-radius:12px" aria-label="Anteprima grafica video YouTube"></canvas>
 {% if selected_masters %}<audio data-youtube-audio preload="none" src="/api/catalog/media/{{ selected_masters[0].id }}/preview"></audio>{% endif %}
@@ -841,7 +982,7 @@
 <h4>{{ r.title }} <span class="state state-{{ r.state }}">{{ status_labels.get(r.state, r.state) }}</span></h4>
 <p class="sub">Consegna: {{ 'pronta' if approved else 'da completare' }} · Dati e file: {{ 'completi' if r.validation.delivery_ready else 'da completare' }} · Materiali complessivi: {{ 'pronti' if r.validation.materials_ready else 'da completare' }}</p>
 {#- What the package needs, grouped by where it is fixed (SIP-0102). -#}
-{% set check_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-failed', translate('Missing')), 'optional': ('state-draft', translate('Optional')), 'check': ('state-running', translate('To check'))} %}
+{% set check_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-failed', translate('Missing')), 'optional': ('state-draft', translate('Optional')), 'check': ('state-running', translate('To check')), 'unfit': ('state-failed', translate('Not suitable'))} %}
 <ol class="check-rows delivery-checks" aria-label="{{ translate_format('Delivery checklist: {title}', {'title': r.title}) }}">
 {% for row in r.checks %}{% set state = check_states[row.state] %}
 <li class="check-row" data-check="{{ row.key }}" data-check-state="{{ row.state }}">
@@ -850,6 +991,7 @@
     <strong>{{ translate(row.name) }}</strong>
     <span class="check-req">{{ translate(row.requirement) }}</span>
     {% if row.missing %}<span class="check-note">{{ translate('Missing:') }} {% for item in row.missing %}{% if item.title %}{{ item.title }} — {% endif %}{{ translate(item.item) }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
+    {% if row.verdict %}<span class="check-note">{{ translate(row.verdict) }}</span>{% endif %}
     {% if row.key == 'codes' and row.state != 'ready' %}<span class="check-note">{{ translate('UPC') }}: {{ translate('present') if row.has_upc else translate('not yet') }} · ISRC: {{ translate('present') if row.has_isrc else translate('not yet') }}</span>{% endif %}
   </div>
   <span class="state {{ state[0] }}">{{ state[1] }}</span>

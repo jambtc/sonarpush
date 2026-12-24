@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
+from app.agents.llm import LlmUnavailable
 from app.api.campaigns import kick_dispatcher
 from app.api.deps import require_csrf, require_user
 from app.config import get_settings
@@ -50,6 +51,7 @@ from app.models import (
 from app.services import (
     artist_profiles,
     artwork,
+    audacity_steps,
     audio_chain,
     audio_preview,
     business_parties,
@@ -60,7 +62,12 @@ from app.services import (
     eq_mastering,
     image_channels,
     loudness,
+    master_advice,
+    master_explain,
+    master_metrics,
+    master_validation,
     mastering,
+    mastering_profiles,
     mp3_export,
     music_analysis,
     promo_checks,
@@ -73,6 +80,7 @@ from app.services import (
     store_links,
     track_collections,
     vault,
+    version_compare,
     video_kinds,
     wav_container,
     waveform,
@@ -81,7 +89,7 @@ from app.services import distribution as d
 from app.services import generation as g
 from app.services import track_archive as archive
 from app.services import tracklist as tl
-from app.web import templates, translate
+from app.web import templates, translate, translate_format
 
 router = APIRouter(dependencies=[Depends(require_user)], tags=["catalog"])
 
@@ -113,6 +121,27 @@ def media_download_name(media: TrackMedia, title: str) -> str:
     return f"{prefix}-track-{media.track_id}-{role}-v{media.version}{suffix}"
 
 
+def _advice(session: Session, media, track, metrics_row, measure) -> list[dict]:
+    """What to do with a master version, with its steps in Audacity (SIP-0104)."""
+    if metrics_row is None or track is None:
+        return []
+    profile = mastering_profiles.resolve(track.mastering_profile)
+    items = master_advice.advise(metrics_row.metrics, measure, profile)
+    if items:
+        # The file the author exports becomes the next master version.
+        latest = session.scalar(
+            select(func.max(TrackMedia.version)).where(
+                TrackMedia.track_id == media.track_id, TrackMedia.role == "master"
+            )
+        )
+        target = round(profile["true_peak_ceiling"] - master_advice.MARGIN_DB, 2)
+        for item in items:
+            item["audacity"] = audacity_steps.steps(
+                item, track.title, (latest or 0) + 1, target
+            )
+    return items
+
+
 def media_dict(session: Session, media: TrackMedia) -> dict:
     track = session.get(Track, media.track_id)
     measure = (
@@ -120,6 +149,12 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         if media.role == "master"
         else None
     )
+    metrics_row = (
+        master_metrics.analysis_for(session, media) if media.role == "master" else None
+    )
+    profile = mastering_profiles.resolve(track.mastering_profile if track else None)
+    advice = _advice(session, media, track, metrics_row, measure)
+    lossless = loudness.lossless_eligibility(media) if media.role == "master" else None
     return {
         "id": media.id,
         "role": media.role,
@@ -138,15 +173,36 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         "selected_master": bool(track and track.selected_master_media_id == media.id),
         "selected_cover": bool(track and track.selected_cover_media_id == media.id),
         "loudness": measure,
+        # Misure tecniche sul file intero (SIP-0104).
+        "metrics": master_metrics.payload(metrics_row, measure),
+        # Cosa fare, calcolato dalle misure e dal profilo del brano (SIP-0104).
+        "advice": advice,
+        # Superamenti del tetto del profilo, per il confronto tra versioni.
+        "overs": master_advice.overs(metrics_row.metrics, profile["true_peak_ceiling"])
+        if metrics_row is not None and track is not None
+        else None,
+        # Spiegazione dell'LLM, solo se scritta con il profilo attuale (fase 8).
+        "explanation": metrics_row.explanation
+        if metrics_row is not None
+        and (metrics_row.explanation or {}).get("profile_id") == profile["id"]
+        else None,
+        # Pronto, con osservazioni, da correggere o con un problema (fase 7).
+        "validation": master_validation.assess(
+            {"lossless": lossless},
+            metrics_row.metrics if metrics_row is not None else None,
+            measure,
+            advice,
+            profile["name"],
+        )
+        if media.role == "master"
+        else None,
         # Riferimenti per la forma d'onda del master (SIP-0079): dove il
         # guadagno previsto porterebbe il segnale oltre il tetto.
         "peak_marks": loudness.peak_marks(measure),
         # Un video gia' caricato puo' diventare il Canvas senza ricaricarlo
         # (SIP-0056): la scheda deve sapere se puo', e altrimenti perche' no.
         **_canvas_eligibility(media),
-        "lossless": loudness.lossless_eligibility(media)
-        if media.role == "master"
-        else None,
+        "lossless": lossless,
         "wav_container": wav_container.status_for(media),
         "container_remaster_eligible": media.role == "master"
         and loudness.container_remaster_eligible(media),
@@ -501,6 +557,10 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
             .order_by(Release.id)
         )
     )
+    # The technical state of the active master joins the delivery checklist.
+    active_validation = next(
+        (row["validation"] for row in media if row["selected_master"]), None
+    )
     release_items: list[dict[str, Any]] = [
         {
             "id": release.id,
@@ -511,7 +571,7 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
             "data": release.data,
             "validation": validation,
             # The same missing items, grouped by where they are fixed (SIP-0102).
-            "checks": delivery_checks.rows(validation, checks),
+            "checks": delivery_checks.rows(validation, checks, active_validation),
         }
         for release in releases
         for validation, checks in (d.snapshot_with_checks(session, release),)
@@ -679,6 +739,8 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         "media": media,
         "stem_runs": stem_runs,
         "midi_enabled": get_settings().sp_midi_enabled,
+        # The plain-words explanation needs the LLM (SIP-0104 phase 8).
+        "llm_enabled": get_settings().sp_llm_enabled,
         "midi_ttl_hours": get_settings().sp_midi_ttl_hours,
         "midi_jobs": {
             mid: stem_midi.result_payload(session, job)
@@ -736,13 +798,15 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         # I codici tutti insieme, come tabella di valori (SIP-0058).
         "codes": codes_for(session, track, release_items),
         "jobs": job_rows,
-        # What each channel needs from the images, side by side (SIP-0101).
-        "image_channels": image_rows,
         # What a post needs before publishing it by hand (SIP-0103).
         "promo_checks": promo_checks.rows(publish_kit, media, image_rows),
         # Which master each material came from, and if it is still active
         # (SIP-0098).
         "master_origins": derivative_origin.masters(media),
+        # Mastering reference chosen for the track, and the ones to pick from
+        # (SIP-0104).
+        "mastering_profile": mastering_profiles.resolve(track.mastering_profile),
+        "mastering_profiles": mastering_profiles.choices(),
         # A failed job says so in its own section (SIP-0097).
         "failures": {
             "analysis": g.last_failure(job_rows, ("loudness",)),
@@ -809,6 +873,13 @@ def dossier(
 ):
     track = get(session, Track, track_id)
     info = detail(session, track, user.id)
+    # Due versioni a confronto, scelte dalla pagina (SIP-0104 fase 6).
+    info["version_compare"] = version_compare.build(
+        [row for row in info["media"] if row["role"] == "master"],
+        info.get("audio_studio"),
+        request.query_params.get("compare_a"),
+        request.query_params.get("compare_b"),
+    )
     release_by_id = {row["id"]: row for row in info["releases"]}
     requested_release_id = request.query_params.get("release_id", "")
     try:
@@ -2773,6 +2844,83 @@ class TextRequest(d.Input):
     # brano nasce. Facoltative, come nel percorso guidato di cui prende il
     # posto (SIP-0037).
     brief: str | None = Field(default=None, max_length=2000)
+
+
+class MasteringProfileIn(d.Input):
+    id: str = Field(max_length=32)
+    loudness_min: float | None = None
+    loudness_max: float | None = None
+    true_peak_ceiling: float | None = None
+
+
+@router.put(
+    "/api/catalog/tracks/{track_id}/mastering-profile",
+    dependencies=[Depends(require_csrf)],
+)
+def save_mastering_profile(
+    track_id: int,
+    payload: MasteringProfileIn,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    track = get(session, Track, track_id)
+    try:
+        choice = mastering_profiles.validate(payload.model_dump(exclude_none=True))
+    except mastering_profiles.ProfileError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    track.mastering_profile = choice
+    session.add(
+        AuditEvent(
+            kind="track.mastering_profile",
+            subject=f"track:{track.id}",
+            detail=f"profile={choice['id'] if choice else 'none'} user={user.id}",
+        )
+    )
+    session.commit()
+    return {"profile": mastering_profiles.resolve(track.mastering_profile)}
+
+
+def _tx(text: dict) -> str:
+    params = text.get("params")
+    return translate_format(text["key"], params) if params else translate(text["key"])
+
+
+@router.post(
+    "/api/catalog/media/{media_id}/explanation",
+    dependencies=[Depends(require_csrf)],
+)
+def explain_master(
+    media_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    """Plain words on the measured master (SIP-0104 phase 8), on request."""
+    media = get(session, TrackMedia, media_id)
+    if media.role != "master":
+        raise HTTPException(404, "Versione master inesistente.")
+    if not get_settings().sp_llm_enabled:
+        raise HTTPException(409, "Spiegazione non disponibile: l'IA e' spenta.")
+    row = master_metrics.analysis_for(session, media)
+    if row is None:
+        raise HTTPException(409, "Prima servono le misure dettagliate.")
+    track = get(session, Track, media.track_id)
+    profile = mastering_profiles.resolve(track.mastering_profile)
+    try:
+        result = master_explain.explain(media_dict(session, media), profile, _tx)
+    except LlmUnavailable as exc:
+        raise HTTPException(503, "L'IA non risponde: riprova piu' tardi.") from exc
+    except master_explain.ExplainError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    row.explanation = result
+    session.add(
+        AuditEvent(
+            kind="master.explanation",
+            subject=f"media:{media.id}",
+            detail=f"profile={profile['id']} user={user.id}",
+        )
+    )
+    session.commit()
+    return {"text": result["text"]}
 
 
 class PromotionCopyIn(d.Input):

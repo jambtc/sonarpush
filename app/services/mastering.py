@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import AuditEvent, GenerationDelivery, GenerationJob, TrackMedia
 from app.services import generation as g
-from app.services import loudness, vault
+from app.services import loudness, master_metrics, vault
 from app.services import track_archive as archive
 
 
@@ -128,6 +128,9 @@ def execute(factory, job_id: int, token: str, guard, directory: Path) -> None:
             selected_profile=selected_profile,
         )
         guard.check()
+        # Fuori dal lock: la misura del file intero richiede qualche secondo.
+        metrics = master_metrics.measure_or_none(output)
+        guard.check()
 
         output_media = None
         with factory() as session:
@@ -164,6 +167,8 @@ def execute(factory, job_id: int, token: str, guard, directory: Path) -> None:
                 session.add(
                     loudness.analysis_row(output_media, selected_profile, measured)
                 )
+                if metrics is not None:
+                    session.add(master_metrics.analysis_row(output_media, metrics))
                 job.output_media_id = output_media.id
                 job.state, job.phase = "succeeded", "Master masterizzato pronto"
                 session.add(

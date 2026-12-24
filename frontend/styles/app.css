@@ -384,6 +384,7 @@ a.row-next:hover { color: var(--brand); }
 .empty-stage { min-height: 390px; display: grid; place-content: center; justify-items: center; padding: 50px 20px; text-align: center; background: linear-gradient(145deg, rgba(28,33,48,.72), rgba(14,17,25,.85)); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
 .empty-stage h2 { margin: 8px 0; color: var(--text); font-size: 1.5rem; text-transform: none; letter-spacing: -.02em; }
 .empty-stage > p:not(.eyebrow) { max-width: 470px; color: var(--muted); }
+.empty-stage[hidden] { display: none; }
 .empty-art { width: 80px; height: 80px; display: grid; place-items: center; margin-bottom: 18px; color: var(--brand); background: var(--brand-soft); border-radius: 26px; transform: rotate(-4deg); }
 .empty-art svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .pagination { justify-content: center; padding: 28px 0; }
@@ -417,7 +418,7 @@ a.row-next:hover { color: var(--brand); }
 .track-hero button.track-hero-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; background: #1b2032; color: #b9b6fc; }
 .track-hero-cover img { width: 100%; height: 100%; object-fit: cover; }
 .track-hero-cover svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-:is(#dati,#diritti,#documentazione,#foto,#identificativi,#promozione,#concludi):not([hidden]) { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(330px,1fr); align-items: start; gap: clamp(14px,2vw,32px); padding: 0; background: none; box-shadow: none; border: 0; margin: 0; }
+:is(#dati,#diritti,#documentazione,#identificativi,#promozione,#concludi):not([hidden]) { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(330px,1fr); align-items: start; gap: clamp(14px,2vw,32px); padding: 0; background: none; box-shadow: none; border: 0; margin: 0; }
 :is(#dati,#diritti) :is(article,aside) { background: #141925; border: 1px solid #2b3345; border-radius: 14px; padding: clamp(16px,2vw,32px); min-width: 0; }
 :is(#dati,#diritti) h2 { font: bold 21px/1.5 system-ui; margin: 0 0 12px; letter-spacing: -.02em; }
 #dati aside { background: #151b2b; }
@@ -437,7 +438,7 @@ a.row-next:hover { color: var(--brand); }
 #dati button:hover, .track-hero button:hover { border-color: #a59cff; }
 #dati footer button:hover { background: #6657e4; }
 @media (max-width: 840px) {
-  :is(#dati,#diritti,#documentazione,#foto,#identificativi,#promozione,#concludi):not([hidden]) { grid-template-columns: 1fr; }
+  :is(#dati,#diritti,#documentazione,#identificativi,#promozione,#concludi):not([hidden]) { grid-template-columns: 1fr; }
   .track-hero { grid-template-columns: 54px minmax(0,1fr); gap: 7px 10px; padding: 10px 0; }
   .track-hero small, .track-phase { font-size: 13px; }
   .track-hero > :nth-child(n+3) { grid-column: 1/-1; }
@@ -472,11 +473,11 @@ a.row-next:hover { color: var(--brand); }
 /* Shared production pages and the companion column in the approved layout. */
 #track-dossier .dossier-panel { background: #141925; border: 1px solid #2b3345; box-shadow: none; border-radius: 14px; padding: clamp(16px,2vw,32px); }
 #track-dossier .dossier-panel h2 { font: bold 21px/1.5 system-ui; margin: 0 0 12px; letter-spacing: -.02em; }
-#track-dossier .dossier-panel:is(#dati,#diritti,#documentazione,#foto,#identificativi,#promozione,#concludi) { padding: 0; border: none; background: none; }
-:is(#documentazione,#foto,#identificativi,#promozione,#concludi) > :is(article,aside) { min-width: 0; padding: clamp(16px,2vw,32px); border: 1px solid #2b3345; background: #141925; border-radius: 14px; overflow-wrap: anywhere; }
-:is(#documentazione,#foto,#identificativi,#promozione,#concludi) > aside { background: #111620; }
-:is(#documentazione,#foto,#identificativi,#promozione,#concludi) > aside h3 { font: bold 16px/1.5 system-ui; margin: 0 0 8px; }
-:is(#documentazione,#foto,#identificativi,#promozione,#concludi) > aside p { color: #b4bdce; }
+#track-dossier .dossier-panel:is(#dati,#diritti,#documentazione,#identificativi,#promozione,#concludi) { padding: 0; border: none; background: none; }
+:is(#documentazione,#identificativi,#promozione,#concludi) > :is(article,aside) { min-width: 0; padding: clamp(16px,2vw,32px); border: 1px solid #2b3345; background: #141925; border-radius: 14px; overflow-wrap: anywhere; }
+:is(#documentazione,#identificativi,#promozione,#concludi) > aside { background: #111620; }
+:is(#documentazione,#identificativi,#promozione,#concludi) > aside h3 { font: bold 16px/1.5 system-ui; margin: 0 0 8px; }
+:is(#documentazione,#identificativi,#promozione,#concludi) > aside p { color: #b4bdce; }
 :is(#documenti,#partitura,#crediti,#depositi) { scroll-margin-top: 90px; }
 #partitura, .dossier-panel footer { margin-top: 18px; border-top: 1px solid #32394a; padding-top: 16px; }
 .dossier-panel footer, .release-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -742,8 +743,8 @@ a.row-next:hover { color: var(--brand); }
 }
 /* What each channel needs from the images (SIP-0101): rows like the lists,
    thumbnail, requirement, state and the way to fix it. */
-.image-channels, .check-block { margin: 0 0 28px; }
-.image-channels h2, .check-block h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.check-block { margin: 0 0 28px; }
+.check-block h2 { margin: 0 0 8px; font-size: 1.05rem; }
 .delivery-checks { margin: 12px 0 16px; }
 [data-check-state="missing"] .check-note { color: #ffb4b8; }
 .check-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border-soft); }
@@ -1270,6 +1271,96 @@ a.row-next:hover { color: var(--brand); }
 @media (min-width: 1050px) {
   .studio-graphs:has(.peak-panel) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Measurements on the whole file (SIP-0104): the same label-over-value
+   readout as the bandwidth bands, under the two graphs. */
+.metric-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }
+.metric-panel h4 { margin: 0 0 2px; }
+.metric-panel > .sub { margin: 0 0 12px; }
+.metric-panel .metric-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 20px; }
+.metric-panel .metric-alert dt, .metric-panel .metric-alert dd { color: #ffb4b8; }
+.metric-panel > .sub:last-child { margin: 14px 0 0; max-width: 75ch; }
+.metric-missing { margin: 14px 0 0; }
+/* Energy by band (SIP-0104 phase 5): one bar per musical band, 0 dB at the top
+   is the strongest band, -40 dB or less sits on the baseline. */
+.band-bars { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.band-bars li { display: grid; grid-template-rows: 96px auto auto; justify-items: center; gap: 4px; min-width: 0; }
+.band-bars .band-bar { align-self: end; width: 100%; max-width: 34px; height: var(--level); min-height: 2px; border-radius: 4px 4px 1px 1px; background: #8f88ff; }
+.band-bars strong { font: 600 12px/1 system-ui; font-variant-numeric: tabular-nums; color: var(--text); }
+.band-bars small { font-size: 11px; color: #9aa3b5; white-space: nowrap; }
+@media (max-width: 520px) { .band-bars { gap: 2px; } .band-bars strong { font-size: 10px; } .band-bars small { font-size: 9px; } }
+/* The state of a version (SIP-0104 phase 7): three levels side by side. */
+.validation-panel { margin: 0 0 16px; }
+.validation-panel h4 { margin: 0; }
+.validation-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 20px; margin: 12px 0 8px; }
+.validation-levels dt { font-size: 13px; color: #b4bdce; margin-bottom: 4px; }
+.validation-levels dd { margin: 0; }
+.validation-levels ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.validation-levels li { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; }
+.validation-levels svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.validation-levels [data-ok=yes] svg { color: #66e4bf; }
+.validation-levels [data-ok=no] svg { color: #ffb4b8; }
+.validation-levels [data-ok=unknown] { color: #b4bdce; }
+.validation-panel > .sub { margin: 0; max-width: 75ch; }
+.explain-block { margin-top: 12px; }
+.explain-text { max-width: 70ch; line-height: 1.6; white-space: pre-line; margin: 0 0 4px; }
+/* Two versions side by side (SIP-0104 phase 6). B keeps the colour of the
+   single-version bars, A is the muted reference. */
+.version-compare { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }
+.version-compare h4 { margin: 0 0 10px; }
+.version-compare h5 { display: flex; align-items: center; gap: 6px; margin: 18px 0 0; font-size: 14px; }
+.compare-pick { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 12px; }
+.compare-pick label { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 260px; }
+.compare-pick select { flex: 1; min-width: 0; }
+.compare-side { font-weight: 700; width: 1.2em; }
+.ab-player { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.ab-play { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+.ab-play svg { width: 20px; height: 20px; fill: currentColor; }
+.ab-switch { display: inline-flex; border: 1px solid #414a61; border-radius: 10px; overflow: hidden; }
+.ab-switch button { min-width: 48px; min-height: 44px; border: 0; border-radius: 0; background: transparent; font-weight: 700; }
+.ab-switch button[aria-pressed=true] { background: #272847; color: #fff; box-shadow: inset 0 0 0 1px #938cff; }
+.ab-player input[type=range] { width: 100%; accent-color: #9087ff; }
+.ab-player output { font-variant-numeric: tabular-nums; color: #b4bdce; min-width: 3.5em; text-align: right; }
+.compare-table { width: 100%; border-collapse: collapse; margin: 12px 0 0; font-variant-numeric: tabular-nums; }
+.compare-table :is(th,td) { padding: 8px 10px; border-bottom: 1px solid #2c3242; text-align: right; white-space: nowrap; }
+.compare-table :is(thead th, tbody th) { text-align: left; }
+.compare-table thead th { font-size: 13px; color: #b4bdce; font-weight: 600; }
+.compare-table tbody th { font-weight: 500; white-space: normal; }
+.band-pairs .band-pair { align-self: end; display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: 100%; }
+.band-pairs .band-bar { width: 45%; max-width: 16px; }
+.band-pairs .band-a, .band-key-a { background: #5d6478; }
+.band-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #8f88ff; }
+@media (max-width: 620px) {
+  .ab-player { grid-template-columns: auto auto minmax(0, 1fr); }
+  .ab-player output { grid-column: 1 / -1; text-align: left; }
+  .compare-table { display: block; overflow-x: auto; }
+}
+/* The reference picked for the track, then what to do against it: the part a
+   musician acts on comes before the numbers. */
+.profile-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; }
+.profile-pick select { width: auto; min-width: 13rem; }
+.profile-range { color: #b4bed0; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+.profile-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.profile-custom[hidden] { display: none; }
+.profile-custom label { display: flex; align-items: center; gap: 6px; }
+.profile-custom input { width: 5.5rem; }
+.advice-block { margin: 0 0 22px; }
+.advice-list { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid #2c3242; }
+.advice { padding: 12px 2px 14px; border-bottom: 1px solid #2c3242; }
+.advice p { margin: 4px 0 0; max-width: 75ch; }
+.advice-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.advice .advice-head { margin: 0; }
+.advice-values b { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.advice-action { color: #eef1f8; font-weight: 500; }
+.advice-expected, .advice-causes { color: #b4bed0; font-size: 13px; }
+.advice-contra { color: #ffc574; font-size: 13px; }
+/* Steps in Audacity: a numbered list under the action, no box of its own (the
+   panel is already a card). */
+.advice-editor { margin: 8px 0 0; }
+.advice-editor .advice-file { color: #b4bed0; font-size: 13px; }
+.advice-editor ol { margin: 4px 0 0; padding-inline-start: 1.4rem; max-width: 75ch; }
+.advice-editor li { margin: 3px 0 0; padding-inline-start: 2px; }
+.advice-editor li::marker { color: #9087ff; font-family: var(--font-mono); font-size: 12px; }
+.advice-fallback { color: #b4bed0; font-size: 13px; }
 .studio-format { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-inline-start: auto; font-size: 13px; }
 .studio-resolution { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; cursor: help; }
 @media (max-width: 1280px) {
@@ -1299,9 +1390,9 @@ a.row-next:hover { color: var(--brand); }
 #file .live-eq .sub { margin: 0; }
 #file .audio-actions { margin-top: 0; }
 #file .version-select { margin-left: auto; }
-#copertina { grid-column: 1 / -1; width: 100%; max-width: 1330px; margin: auto; min-width: 0; scroll-margin-top: 116px; }
+#copertina { width: 100%; min-width: 0; scroll-margin-top: 116px; }
 #copertina .art-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#copertina .art-heading { margin-bottom: 18px; }
+#copertina .art-heading { margin-bottom: 10px; }
 #copertina h2 { font-size: 28px; letter-spacing: -.8px; line-height: 1.2; margin: 0; }
 #copertina h3 { font-size: 18px; margin: 0; letter-spacing: -.25px; }
 #copertina [data-art-status] { font-size: 14px; color: #b6bfd1; }
@@ -1310,6 +1401,13 @@ a.row-next:hover { color: var(--brand); }
 #copertina [data-art-status].ready::before { background: currentColor; }
 .art-workspace { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,1fr); align-items: start; gap: clamp(30px,5vw,86px); }
 .art-tools:only-child { grid-column: 1/-1; }
+/* The cover works like Video (SIP-0104 follow-up): tools on the left card,
+   preview on the right card, both starting on the same line. */
+#copertina > .art-workspace { gap: 16px; margin: 18px 0; align-items: stretch; }
+#copertina > .art-workspace > :is(.art-tools,.art-preview) { min-width: 0; margin: 0; border: 1px solid #2c3242; background: #151a26; padding: clamp(14px,2vw,24px); border-radius: 15px; overflow-wrap: anywhere; }
+#copertina .art-preview > .art-row { margin-bottom: 14px; }
+#copertina .art-preview small { color: #b4bdce; }
+#copertina .art-preview .cover-editor-stage { width: 100%; max-width: 560px; }
 #copertina figure { margin: 0; display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; }
 #copertina .cover-editor-stage { width: min(100%,max(465px,calc(100vh - 274px))); position: relative; overflow: hidden; aspect-ratio: 1; border-radius: 9px; user-select: none; }
 .cover-editor-stage.movable { cursor: grab; touch-action: none; }
@@ -1351,6 +1449,10 @@ a.row-next:hover { color: var(--brand); }
 }
 @media (max-width: 760px) {
   .art-workspace { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  /* On the phone the picture comes first: dragging it is the main gesture. */
+  #copertina > .art-workspace { gap: 12px; }
+  #copertina .art-preview { order: -1; }
+  #copertina .art-preview .cover-editor-stage { width: min(100%, max(242px, 42svh)); margin-inline: auto; }
   #copertina h2 { font-size: 23px; }
   #copertina .cover-editor-stage { width: min(100%,max(242px,37svh)); }
   #copertina .art-slot img { width: 54px; height: 54px; }
@@ -1361,9 +1463,9 @@ a.row-next:hover { color: var(--brand); }
   #copertina .art-actions button { flex: 1; padding-inline: 10px; }
 }
 
-:is(#video,#release) .section-index { display: flex; flex-wrap: wrap; padding: 0 0 12px; border-bottom: 1px solid #293142; margin: 18px 0; gap: 6px; }
-:is(#video,#release) .section-index button { font: 500 14px/1.45 system-ui; padding: 10px 14px; border-radius: 10px; border: 1px solid transparent; background: none; }
-:is(#video,#release) .section-index .current { background: #272847; border-color: #938cff; color: white; }
+:is(#file,#video,#release) .section-index { display: flex; flex-wrap: wrap; padding: 0 0 12px; border-bottom: 1px solid #293142; margin: 18px 0; gap: 6px; }
+:is(#file,#video,#release) .section-index button { font: 500 14px/1.45 system-ui; padding: 10px 14px; border-radius: 10px; border: 1px solid transparent; background: none; }
+:is(#file,#video,#release) .section-index .current { background: #272847; border-color: #938cff; color: white; }
 #video :is(.video-studio,.promo-video-builder) { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 16px; margin: 18px 0; }
 #video :is(.video-studio,.promo-video-builder) > :is(article,aside,footer) { padding: clamp(14px,2vw,24px); overflow-wrap: anywhere; }
 #video :is(.video-studio,.promo-video-builder) > :is(footer,p,div) { grid-column: 1 / -1; margin: 0; }
@@ -1377,6 +1479,11 @@ a.row-next:hover { color: var(--brand); }
 #video :is(.video-studio,.promo-video-builder) :is(article,aside) > label { display: block; margin: 12px 0; }
 #video :is(.video-studio,.promo-video-builder) :is(input[type=text],input[type=range],input[name=overlay_title],select,audio) { display: block; width: 100%; min-width: 0; margin: 5px 0; accent-color: #9087ff; }
 #video .studio-preview { margin: 0; align-self: stretch; position: static; }
+/* Both cards start on the same line and their first row has the same height,
+   whether or not it holds a button, so the two titles line up. */
+#video :is(.video-studio,.promo-video-builder) { align-items: stretch; }
+#video :is(.video-studio,.promo-video-builder) > :is(article,aside) { margin: 0; align-self: stretch; }
+#video :is(.video-studio,.promo-video-builder) > :is(article,aside) > .studio-row:first-child { min-height: 44px; margin: 0 0 8px; }
 #video .promo-preview-content { justify-content: center; gap: 12px; }
 #video :is(.promo-preview-title,.promo-preview-artist) { font-size: 15px; line-height: 1.2; margin: 0; max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #video .promo-preview-stage { width: auto; height: 45%; display: grid; place-items: center; }
@@ -1539,7 +1646,7 @@ a.row-next:hover { color: var(--brand); }
 #video .studio-preview .catalog-file { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   #video :is(.video-studio,.promo-video-builder) { grid-template-columns: minmax(0,1fr); }
-  :is(#video,#release) .section-index button { padding: 8px; font-size: 13px; }
+  :is(#file,#video,#release) .section-index button { padding: 8px; font-size: 13px; }
   #file .eq-bands { grid-template-columns: repeat(5,minmax(0,1fr)); }
   #file .version-select { margin-left: 0; }
   #file .studio-source button { flex-grow: 1; }

@@ -115,6 +115,9 @@ class Reopen(BaseModel):
 class DeleteTrack(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_updated_at: datetime
+    # Typed on the track page (same word as the audio deletion): lets an open
+    # track be deleted and detaches it from releases shared with other tracks.
+    confirmation: str | None = Field(default=None, max_length=32)
 
 
 @router.post("/api/tracks/{track_id}/conclude", dependencies=[Depends(require_csrf)])
@@ -159,7 +162,11 @@ def delete_track(
         raise HTTPException(404, "Brano inesistente.")
     try:
         plan = track_deletion.prepare(
-            session, track, user.id, payload.expected_updated_at
+            session,
+            track,
+            user.id,
+            payload.expected_updated_at,
+            typed_consent=payload.confirmation == "ELIMINA",
         )
         session.commit()
     except track_deletion.TrackDeletionError as exc:
@@ -171,5 +178,3 @@ def delete_track(
         raise
     plan.destroy()
     return {"ok": True, "files": len(plan.files), "bytes": plan.bytes}
-
-
