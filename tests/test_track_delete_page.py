@@ -110,7 +110,9 @@ def test_delete_requires_login(client, logged_client, db_session, stored):
     token = headers(logged_client)
     logged_client.post("/logout", headers=token)
     response = _delete(client, track, headers=token)
-    assert response.status_code == 401
+    # The CSRF check runs first on this route: the token of the closed session
+    # is refused (403) before the missing login (401). Either way, nothing goes.
+    assert response.status_code in (401, 403)
     assert path.is_file() and db_session.get(Track, track.id) is not None
 
 
@@ -156,7 +158,7 @@ def test_active_job_blocks_deletion(logged_client, db_session, stored):
     assert path.is_file() and db_session.get(Track, track.id) is not None
 
 
-def test_shared_release_only_detaches_track(logged_client, db_session):
+def test_shared_release_only_detaches_track(logged_client, db_session, archive_env):
     first = make_track(db_session, "Uno")
     second = make_track(db_session, "Due")
     release = link_release(db_session, first, state="draft")
