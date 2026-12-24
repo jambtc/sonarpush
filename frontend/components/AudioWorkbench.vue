@@ -286,6 +286,9 @@ function updateSession(playing) {
 
 async function onPlay() {
   if (playButton) playButton.textContent = 'Ⅱ Pausa'
+  // The lock screen follows the player that started last, not the one
+  // mounted last: the track page has its own player too.
+  bindSessionActions()
   updateSession(true)
   try {
     await attachVisuals()
@@ -308,8 +311,11 @@ function bindSessionActions() {
   Object.entries(actions).forEach(([action, handler]) => {
     try { session.setActionHandler(action, handler) } catch (_) { /* azione non supportata */ }
   })
+  // Previous and next belong to the track list, not to an A/B comparison.
+  ;['previoustrack', 'nexttrack'].forEach((action) => {
+    try { session.setActionHandler(action, null) } catch (_) { /* non supportata */ }
+  })
 }
-bindSessionActions()
 
 function setMix(wet) {
   if (!dryGain || !wetGain) return

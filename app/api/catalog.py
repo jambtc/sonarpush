@@ -993,6 +993,15 @@ def dossier(
             # The hero player streams the light copy, or the copy saved on the
             # phone; the master itself plays only in the Audio section.
             "listen": track_collections.track_payload(session, track),
+            # Previous and next on the lock screen move along the list.
+            "listen_queue": [
+                item
+                for item in (
+                    track_collections.track_payload(session, row)
+                    for row in tl.queue_around(session, track)
+                )
+                if item["audio_url"]
+            ],
             "status_labels": tl.STATUS_LABELS,
             "conclusion": conclusion,
             "info": info,

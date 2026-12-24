@@ -236,7 +236,7 @@
     {% else %}<svg aria-hidden="true"><use href="/static/icons.svg#image"></use></svg>{% endif %}
   </button>
   <div><h1>{{ track.title }}</h1><small>{{ catalog.artist or 'Artista da indicare' }}{% if catalog.instrumental is not none %} · {{ 'Strumentale' if catalog.instrumental else 'Con voce' }}{% endif %}</small></div>
-  {% if listen.audio_url %}<audio controls preload="metadata" src="{{ listen.audio_url }}" data-saved-source data-track-id="{{ track.id }}" data-offline-url="{{ listen.offline_url or '' }}">Il browser non supporta l'ascolto audio.</audio>
+  {% if listen.audio_url %}<audio controls preload="metadata" src="{{ listen.audio_url }}" data-saved-source data-track-id="{{ track.id }}" data-offline-url="{{ listen.offline_url or '' }}" data-listen-queue='{{ listen_queue|tojson|forceescape }}'>Il browser non supporta l'ascolto audio.</audio>
   {% elif selected_masters %}<audio controls preload="metadata" src="/api/catalog/media/{{ selected_masters[0].id }}/preview">Il browser non supporta l'ascolto audio.</audio>
   {% else %}<button type="button" data-goto-tab="file">Carica e ascolta l’originale</button>{% endif %}
   <div class="track-phase">
