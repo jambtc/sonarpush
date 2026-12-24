@@ -1287,6 +1287,37 @@ a.row-next:hover { color: var(--brand); }
 .band-bars strong { font: 600 12px/1 system-ui; font-variant-numeric: tabular-nums; color: var(--text); }
 .band-bars small { font-size: 11px; color: #9aa3b5; white-space: nowrap; }
 @media (max-width: 520px) { .band-bars { gap: 2px; } .band-bars strong { font-size: 10px; } .band-bars small { font-size: 9px; } }
+/* Two versions side by side (SIP-0104 phase 6). B keeps the colour of the
+   single-version bars, A is the muted reference. */
+.version-compare { margin-top: 18px; padding-top: 16px; border-top: 1px solid #2c3242; }
+.version-compare h4 { margin: 0 0 10px; }
+.version-compare h5 { display: flex; align-items: center; gap: 6px; margin: 18px 0 0; font-size: 14px; }
+.compare-pick { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 12px; }
+.compare-pick label { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 260px; }
+.compare-pick select { flex: 1; min-width: 0; }
+.compare-side { font-weight: 700; width: 1.2em; }
+.ab-player { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.ab-play { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+.ab-play svg { width: 20px; height: 20px; fill: currentColor; }
+.ab-switch { display: inline-flex; border: 1px solid #414a61; border-radius: 10px; overflow: hidden; }
+.ab-switch button { min-width: 48px; min-height: 44px; border: 0; border-radius: 0; background: transparent; font-weight: 700; }
+.ab-switch button[aria-pressed=true] { background: #272847; color: #fff; box-shadow: inset 0 0 0 1px #938cff; }
+.ab-player input[type=range] { width: 100%; accent-color: #9087ff; }
+.ab-player output { font-variant-numeric: tabular-nums; color: #b4bdce; min-width: 3.5em; text-align: right; }
+.compare-table { width: 100%; border-collapse: collapse; margin: 12px 0 0; font-variant-numeric: tabular-nums; }
+.compare-table :is(th,td) { padding: 8px 10px; border-bottom: 1px solid #2c3242; text-align: right; white-space: nowrap; }
+.compare-table :is(thead th, tbody th) { text-align: left; }
+.compare-table thead th { font-size: 13px; color: #b4bdce; font-weight: 600; }
+.compare-table tbody th { font-weight: 500; white-space: normal; }
+.band-pairs .band-pair { align-self: end; display: flex; align-items: flex-end; justify-content: center; gap: 2px; width: 100%; height: 100%; }
+.band-pairs .band-bar { width: 45%; max-width: 16px; }
+.band-pairs .band-a, .band-key-a { background: #5d6478; }
+.band-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #8f88ff; }
+@media (max-width: 620px) {
+  .ab-player { grid-template-columns: auto auto minmax(0, 1fr); }
+  .ab-player output { grid-column: 1 / -1; text-align: left; }
+  .compare-table { display: block; overflow-x: auto; }
+}
 /* The reference picked for the track, then what to do against it: the part a
    musician acts on comes before the numbers. */
 .profile-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 18px; }

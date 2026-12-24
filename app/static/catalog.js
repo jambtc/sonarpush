@@ -1391,6 +1391,88 @@
     });
   });
 
+  // Confronto tra versioni (SIP-0104 fase 6): scegliere una versione ricarica
+  // la pagina sulla coppia nuova; non e' una modifica da salvare.
+  document.querySelectorAll('[data-compare-form]').forEach(form => {
+    form.addEventListener('change', () => {
+      dirtyForms.delete(form);
+      submitting = true;
+      form.submit();
+    });
+  });
+
+  // Ascolto A/B a volume compensato: la versione piu' forte si abbassa fino al
+  // loudness dell'altra. Il passaggio fra A e B tiene il punto di ascolto.
+  document.querySelectorAll('[data-ab]').forEach(box => {
+    const players = {
+      a: box.querySelector('[data-ab-track="a"]'),
+      b: box.querySelector('[data-ab-track="b"]'),
+    };
+    const gains = { a: Number(box.dataset.gainA) || 0, b: Number(box.dataset.gainB) || 0 };
+    const play = box.querySelector('[data-ab-play]');
+    const seek = box.querySelector('[data-ab-seek]');
+    const time = box.querySelector('[data-ab-time]');
+    const picks = box.querySelectorAll('[data-ab-pick]');
+    const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+    let current = 'a';
+    let context = null;
+    // Il guadagno passa da Web Audio: su iPhone il volume dell'elemento audio
+    // non si puo' cambiare. Senza Web Audio si ripiega sul volume.
+    const route = () => {
+      if (context) return;
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) {
+        Object.entries(players).forEach(([side, audio]) => { audio.volume = Math.min(1, 10 ** (gains[side] / 20)); });
+        context = {};
+        return;
+      }
+      context = new Context();
+      Object.entries(players).forEach(([side, audio]) => {
+        const gain = context.createGain();
+        gain.gain.value = 10 ** (gains[side] / 20);
+        context.createMediaElementSource(audio).connect(gain).connect(context.destination);
+      });
+    };
+    const showPlaying = playing => {
+      play.setAttribute('aria-label', playing ? play.dataset.labelPause : play.dataset.labelPlay);
+      play.querySelector('use').setAttribute('href', `/static/icons.svg#${playing ? 'pause' : 'play'}`);
+    };
+    play.addEventListener('click', async () => {
+      route();
+      if (context.state === 'suspended') await context.resume();
+      const audio = players[current];
+      if (audio.paused) await audio.play(); else audio.pause();
+    });
+    picks.forEach(button => button.addEventListener('click', async () => {
+      const next = button.dataset.abPick;
+      if (next === current) return;
+      const from = players[current];
+      const to = players[next];
+      const playing = !from.paused;
+      from.pause();
+      to.currentTime = from.currentTime;
+      current = next;
+      picks.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      if (playing) await to.play();
+    }));
+    Object.entries(players).forEach(([side, audio]) => {
+      audio.addEventListener('loadedmetadata', () => {
+        seek.max = String(Math.max(Number(seek.max), audio.duration || 0));
+      });
+      audio.addEventListener('timeupdate', () => {
+        if (side !== current) return;
+        seek.value = String(audio.currentTime);
+        time.value = clock(audio.currentTime);
+      });
+      audio.addEventListener('play', () => { if (side === current) showPlaying(true); });
+      audio.addEventListener('pause', () => { if (side === current) showPlaying(false); });
+    });
+    seek.addEventListener('input', () => {
+      Object.values(players).forEach(audio => { audio.currentTime = Number(seek.value); });
+      time.value = clock(Number(seek.value));
+    });
+  });
+
   // Kit di pubblicazione manuale (SIP-0037): la copia avviene solo su gesto
   // esplicito, con l'API standard del browser.
   document.querySelectorAll('[data-publish-block]').forEach(block => {

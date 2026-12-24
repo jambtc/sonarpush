@@ -77,6 +77,7 @@ from app.services import (
     store_links,
     track_collections,
     vault,
+    version_compare,
     video_kinds,
     wav_container,
     waveform,
@@ -170,6 +171,13 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         "metrics": master_metrics.payload(metrics_row, measure),
         # Cosa fare, calcolato dalle misure e dal profilo del brano (SIP-0104).
         "advice": _advice(session, media, track, metrics_row, measure),
+        # Superamenti del tetto del profilo, per il confronto tra versioni.
+        "overs": master_advice.overs(
+            metrics_row.metrics,
+            mastering_profiles.resolve(track.mastering_profile)["true_peak_ceiling"],
+        )
+        if metrics_row is not None and track is not None
+        else None,
         # Riferimenti per la forma d'onda del master (SIP-0079): dove il
         # guadagno previsto porterebbe il segnale oltre il tetto.
         "peak_marks": loudness.peak_marks(measure),
@@ -843,6 +851,13 @@ def dossier(
 ):
     track = get(session, Track, track_id)
     info = detail(session, track, user.id)
+    # Due versioni a confronto, scelte dalla pagina (SIP-0104 fase 6).
+    info["version_compare"] = version_compare.build(
+        [row for row in info["media"] if row["role"] == "master"],
+        info.get("audio_studio"),
+        request.query_params.get("compare_a"),
+        request.query_params.get("compare_b"),
+    )
     release_by_id = {row["id"]: row for row in info["releases"]}
     requested_release_id = request.query_params.get("release_id", "")
     try:

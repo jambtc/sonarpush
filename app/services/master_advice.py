@@ -68,6 +68,20 @@ def _events(
     return events
 
 
+def overs(metrics: dict | None, ceiling: float) -> dict | None:
+    """Quante volte e fra quando il true peak passa il tetto (fase 6)."""
+    if not metrics:
+        return None
+    blocks = metrics.get("true_peak_blocks") or {}
+    events = _events(blocks.get("dbtp", []), ceiling, blocks.get("seconds", 0.1))
+    return {
+        "ceiling": ceiling,
+        "count": len(events),
+        "first": _clock(events[0][0]) if events else None,
+        "last": _clock(events[-1][0]) if events else None,
+    }
+
+
 def _item(severity: str, code: str, title: dict, **fields) -> dict:
     return {
         "severity": severity,

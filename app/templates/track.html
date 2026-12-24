@@ -92,6 +92,40 @@
 {% elif measure %}{% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('source_media_id', 'equalto', media.id)|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
 <p class="sub metric-missing">{% if measuring %}{{ translate('Detailed measurements in progress.') }}{% else %}{{ translate('Detailed measurements not taken yet for this version.') }} <button type="button" class="btn-link" data-loudness="{{ media.id }}">{{ translate('Measure now') }}</button>{% endif %}</p>
 {% endif %}{% endmacro %}
+{#- Two versions side by side (SIP-0104 phase 6): only measured differences,
+    and listening at the same loudness, so the louder one does not win. -#}
+{% macro overs_cell(overs) %}{% if not overs %}—{% elif overs.count == 0 %}0{% elif overs.count == 1 %}1 · {{ overs.first }}{% else %}{{ overs.count }} · {{ overs.first }}–{{ overs.last }}{% endif %}{% endmacro %}
+{% macro version_comparison(cmp) %}{% set a = cmp.a %}{% set b = cmp.b %}{% set listening = cmp.listening %}
+<section class="version-compare" data-version-compare aria-labelledby="compare-title">
+<h4 id="compare-title">{{ translate('Compare two versions') }}</h4>
+<form class="compare-pick" method="get" action="/brani/{{ track.id }}#audio-file" data-compare-form>
+{% for side, chosen in [('a', a), ('b', b)] %}<label><span class="compare-side">{{ side|upper }}</span><select name="compare_{{ side }}">{% for row in cmp.choices %}<option value="{{ row.id }}"{{ ' selected' if row.id == chosen.id }}>v{{ row.version }} · {{ row.filename }}{% if row.selected_master %} · {{ translate('active') }}{% endif %}</option>{% endfor %}</select></label>{% endfor %}
+<noscript><button type="submit">{{ translate('Compare') }}</button></noscript>
+</form>
+<div class="ab-player" data-ab data-gain-a="{{ listening.a_db }}" data-gain-b="{{ listening.b_db }}">
+<audio preload="metadata" src="/api/catalog/media/{{ a.id }}/preview" data-ab-track="a"></audio>
+<audio preload="metadata" src="/api/catalog/media/{{ b.id }}/preview" data-ab-track="b"></audio>
+<button type="button" class="ab-play" data-ab-play aria-label="{{ translate('Play') }}" data-label-play="{{ translate('Play') }}" data-label-pause="{{ translate('Pause') }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>
+<div class="ab-switch" role="group" aria-label="{{ translate('Version playing') }}"><button type="button" data-ab-pick="a" aria-pressed="true">A</button><button type="button" data-ab-pick="b" aria-pressed="false">B</button></div>
+<input type="range" min="0" max="0" step="0.1" value="0" data-ab-seek aria-label="{{ translate('Position') }}"><output data-ab-time>0:00</output>
+</div>
+<p class="sub">{% if not listening.matched %}{{ translate('Volume not matched: one version has no loudness measure yet.') }}{% elif listening.lowered %}{{ translate_format('While listening, {side} is turned down by {db} dB to match the other: louder is not better.', {'side': listening.lowered|upper, 'db': '%.1f'|format(-(listening.a_db if listening.lowered == 'a' else listening.b_db))}) }}{% else %}{{ translate('Both versions play at the same loudness.') }}{% endif %}</p>
+<table class="compare-table">
+<thead><tr><th scope="col">{{ translate('Measure') }}</th><th scope="col">A · v{{ a.version }}</th><th scope="col">B · v{{ b.version }}</th><th scope="col">{{ translate('B minus A') }}</th></tr></thead>
+<tbody>
+{% for row in cmp.rows %}{% set fmt = '%.' ~ row.digits ~ 'f' %}
+<tr><th scope="row">{{ translate(row.label) }}</th><td>{% if row.a is not none %}{{ fmt|format(row.a) }} {{ row.unit }}{% else %}—{% endif %}</td><td>{% if row.b is not none %}{{ fmt|format(row.b) }} {{ row.unit }}{% else %}—{% endif %}</td><td>{% if row.delta is not none %}{{ ('%+.' ~ row.digits ~ 'f')|format(row.delta) }}{% else %}—{% endif %}</td></tr>
+{% endfor %}
+{% set oa = cmp.overs.a %}{% set ob = cmp.overs.b %}
+{% if oa or ob %}<tr><th scope="row">{{ translate_format('Moments over {ceiling} dBTP', {'ceiling': '%.1f'|format((oa or ob).ceiling)}) }}</th><td>{{ overs_cell(oa) }}</td><td>{{ overs_cell(ob) }}</td><td>{% if oa and ob %}{{ '%+d'|format(ob.count - oa.count) }}{% else %}—{% endif %}</td></tr>{% endif %}
+</tbody>
+</table>
+{% if cmp.bands %}
+<h5>{{ translate('Energy by band') }} <span class="band-key band-key-a" aria-hidden="true"></span>A <span class="band-key" aria-hidden="true"></span>B</h5>
+<ol class="band-bars band-pairs" aria-label="{{ translate('Energy by band') }}">{% for band in cmp.bands %}<li title="{{ translate(band.name) }} · {{ band.low_hz }}–{{ band.high_hz }} Hz"><span class="band-pair" aria-hidden="true"><span class="band-bar band-a" style="--level: {{ [0, 100 + band.a * 2.5]|max }}%"></span><span class="band-bar" style="--level: {{ [0, 100 + band.b * 2.5]|max }}%"></span></span><strong aria-hidden="true">{{ '%+.0f'|format(band.delta) if band.delta|abs >= 0.5 else '0' }}</strong><small aria-hidden="true">{{ band.label }}</small><span class="sr-only">{{ translate(band.name) }}, {{ band.low_hz }}–{{ band.high_hz }} Hz: A {{ '%.1f'|format(band.a) }} dB, B {{ '%.1f'|format(band.b) }} dB</span></li>{% endfor %}</ol>
+{% endif %}
+</section>
+{% endmacro %}
 {% block title %}{{ track.title }} · sonarpush{% endblock %}
 {% block body_class %}dossier-page{% endblock %}
 {% block page_header %}{% endblock %}
@@ -326,6 +360,7 @@
 </div>
 {% endfor %}
 </section>
+{% if info.version_compare %}{{ version_comparison(info.version_compare) }}{% endif %}
 {% endif %}
 </section>
 <section id="audio-master" aria-label="Masterizzazione"{% if audio_tabs %} class="panel-section" data-section-of="audio-work" role="tabpanel" hidden{% endif %}>

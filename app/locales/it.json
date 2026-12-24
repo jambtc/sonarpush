@@ -499,5 +499,20 @@
   "Cover": "Copertina",
   "1 · Choose the image": "1 · Scegli l’immagine",
   "2 · Framing": "2 · Inquadratura",
-  "Preview": "Anteprima"
+  "Preview": "Anteprima",
+  "Compare two versions": "Confronta due versioni",
+  "active": "attiva",
+  "Compare": "Confronta",
+  "Play": "Ascolta",
+  "Pause": "Pausa",
+  "Version playing": "Versione in ascolto",
+  "Position": "Posizione",
+  "Volume not matched: one version has no loudness measure yet.": "Volume non allineato: una delle due versioni non ha ancora la misura del loudness.",
+  "While listening, {side} is turned down by {db} dB to match the other: louder is not better.": "Durante l’ascolto {side} è abbassata di {db} dB per pareggiare l’altra: più forte non vuol dire migliore.",
+  "Both versions play at the same loudness.": "Le due versioni suonano allo stesso loudness.",
+  "Measure": "Misura",
+  "B minus A": "B meno A",
+  "Integrated loudness": "Loudness integrato",
+  "Loudness range": "Gamma di loudness (LRA)",
+  "Moments over {ceiling} dBTP": "Momenti oltre {ceiling} dBTP"
 }
