@@ -540,5 +540,7 @@
   "Technical check of the master": "Controllo tecnico del master",
   "Measured on the active master; it does not block the package": "Misurato sul master attivo; non blocca il pacchetto",
   "Open the analysis": "Apri l’analisi",
-  "Check before publishing": "Verifica prima della pubblicazione"
+  "Check before publishing": "Verifica prima della pubblicazione",
+  "Written by the AI from the measured differences: it does not pick a version and does not replace listening.": "Scritta dall’IA a partire dalle differenze misurate: non sceglie una versione e non sostituisce l’ascolto.",
+  "Explain the differences in plain words": "Spiegami le differenze in parole semplici"
 }

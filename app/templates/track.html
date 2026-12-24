@@ -146,6 +146,14 @@
 <h5>{{ translate('Energy by band') }} <span class="band-key band-key-a" aria-hidden="true"></span>A <span class="band-key" aria-hidden="true"></span>B</h5>
 <ol class="band-bars band-pairs" aria-label="{{ translate('Energy by band') }}">{% for band in cmp.bands %}<li title="{{ translate(band.name) }} · {{ band.low_hz }}–{{ band.high_hz }} Hz"><span class="band-pair" aria-hidden="true"><span class="band-bar band-a" style="--level: {{ [0, 100 + band.a * 2.5]|max }}%"></span><span class="band-bar" style="--level: {{ [0, 100 + band.b * 2.5]|max }}%"></span></span><strong aria-hidden="true">{{ '%+.0f'|format(band.delta) if band.delta|abs >= 0.5 else '0' }}</strong><small aria-hidden="true">{{ band.label }}</small><span class="sr-only">{{ translate(band.name) }}, {{ band.low_hz }}–{{ band.high_hz }} Hz: A {{ '%.1f'|format(band.a) }} dB, B {{ '%.1f'|format(band.b) }} dB</span></li>{% endfor %}</ol>
 {% endif %}
+{% if info.llm_enabled and cmp.rows|selectattr('delta', 'ne', none)|list %}
+<div class="explain-block" data-explain data-explain-url="/api/catalog/tracks/{{ track.id }}/comparison-explanation" data-explain-body='{{ {"a": a.id, "b": b.id}|tojson|forceescape }}'>
+<p class="explain-text" data-explain-text hidden></p>
+<p class="sub" data-explain-note hidden>{{ translate('Written by the AI from the measured differences: it does not pick a version and does not replace listening.') }}</p>
+<button type="button" class="btn-link" data-explain-run data-label-busy="{{ translate('Writing the explanation…') }}">{{ translate('Explain the differences in plain words') }}</button>
+<p class="error" data-explain-error role="alert" hidden></p>
+</div>
+{% endif %}
 </section>
 {% endmacro %}
 {% block title %}{{ track.title }} · sonarpush{% endblock %}

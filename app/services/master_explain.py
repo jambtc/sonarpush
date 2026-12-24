@@ -131,10 +131,9 @@ def invented_values(text: str, fact_lines: str) -> list[str]:
     ]
 
 
-def explain(media: dict, profile: dict, tx: Translate) -> dict:
-    """Scrive la spiegazione. Solleva LlmUnavailable o ExplainError."""
-    fact_lines = facts(media, profile, tx)
-    text = generate(prompt(fact_lines)).strip()
+def _written(fact_lines: str, request: str) -> str:
+    """Il testo dell'LLM, scartato se vuoto, lunghissimo o con valori nuovi."""
+    text = generate(request).strip()
     if not text:
         raise ExplainError("Spiegazione vuota: riprova.")
     words = text.split()
@@ -144,8 +143,93 @@ def explain(media: dict, profile: dict, tx: Translate) -> dict:
         raise ExplainError(
             "La spiegazione citava valori che non sono fra le misure: riprova."
         )
+    return text
+
+
+def explain(media: dict, profile: dict, tx: Translate) -> dict:
+    """Scrive la spiegazione. Solleva LlmUnavailable o ExplainError."""
+    fact_lines = facts(media, profile, tx)
     return {
-        "text": text,
+        "text": _written(fact_lines, prompt(fact_lines)),
         "profile_id": profile["id"],
+        "created_at": datetime.now(UTC).isoformat(),
+    }
+
+
+# Una banda conta come cambiata da mezzo dB in su, come nel grafico.
+BAND_CHANGE_DB = 0.5
+
+
+def compare_facts(cmp: dict, tx: Translate) -> str | None:
+    """Le differenze misurate tra due versioni; None se non ce n'e' nessuna."""
+    a, b = cmp["a"], cmp["b"]
+    lines = [f"Versione A: v{a['version']}", f"Versione B: v{b['version']}"]
+    measured = 0
+    for row in cmp["rows"]:
+        if row["delta"] is None:
+            continue
+        measured += 1
+        digits, unit = row["digits"], row["unit"]
+        lines.append(
+            f"{tx({'key': row['label'], 'params': {}})}: "
+            f"A {_fmt(row['a'], digits, unit)}, B {_fmt(row['b'], digits, unit)}, "
+            f"B meno A {row['delta']:+.{digits}f} {unit}".rstrip()
+        )
+    overs_a, overs_b = (
+        (cmp.get("overs") or {}).get("a"),
+        (cmp.get("overs") or {}).get("b"),
+    )
+    if overs_a and overs_b:
+        lines.append(
+            f"Momenti sopra {overs_b['ceiling']:.1f} dBTP: "
+            f"A {overs_a['count']}, B {overs_b['count']}"
+        )
+    bands = [
+        f"{tx({'key': band['name'], 'params': {}})} {band['delta']:+.1f} dB"
+        for band in cmp.get("bands") or []
+        if abs(band["delta"]) >= BAND_CHANGE_DB
+    ]
+    if bands:
+        lines.append("Energia per banda, B meno A: " + "; ".join(bands))
+    elif cmp.get("bands"):
+        lines.append("Energia per banda: nessuna banda cambia di mezzo dB o piu'.")
+    listening = cmp.get("listening") or {}
+    if listening.get("lowered"):
+        side = listening["lowered"]
+        gain = abs(listening[f"{side}_db"])
+        lines.append(
+            f"Nell'ascolto A/B la versione {side.upper()} si abbassa di "
+            f"{gain:.1f} dB, per sentirle allo stesso volume."
+        )
+    return "\n".join(lines) if measured else None
+
+
+def compare_prompt(fact_lines: str) -> str:
+    return (
+        "Sei un tecnico del suono. Un musicista confronta due versioni del suo "
+        "master, A e B. Spiegagli a parole cosa cambia da A a B e cosa ascoltare "
+        "per sentirlo. Scrivi in italiano semplice, da musicista a musicista.\n"
+        "Regole:\n"
+        "- Usa solo i dati qui sotto. Se citi un numero, scrivilo come e' scritto "
+        "qui. Non aggiungere misure, stime o valori nuovi.\n"
+        "- Non dire quale versione e' migliore e non consigliarne una: dipende "
+        "dall'ascolto e dal gusto. Piu' forte non vuol dire migliore.\n"
+        "- Non dire quale strumento cambia: dal master stereo non si puo' sapere.\n"
+        "- Non proporre correzioni.\n"
+        "- Chiudi ricordando di ascoltarle allo stesso volume e che la scelta e' "
+        "del musicista.\n"
+        f"- Al massimo {MAX_WORDS - 30} parole, due o tre paragrafi brevi, niente "
+        "elenchi e niente titoli.\n\n"
+        f"Dati:\n{fact_lines}\n"
+    )
+
+
+def explain_comparison(cmp: dict, tx: Translate) -> dict:
+    """Racconta le differenze tra due versioni. Solleva LlmUnavailable o ExplainError."""
+    fact_lines = compare_facts(cmp, tx)
+    if fact_lines is None:
+        raise ExplainError("Le due versioni non hanno misure da confrontare.")
+    return {
+        "text": _written(fact_lines, compare_prompt(fact_lines)),
         "created_at": datetime.now(UTC).isoformat(),
     }

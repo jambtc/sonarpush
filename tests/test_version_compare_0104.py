@@ -1,12 +1,21 @@
 """SIP-0104 fase 6: due versioni a confronto e ascolto a volume compensato."""
 
 import io
+import logging
 
 import pytest
 
+from app.agents.llm import LlmUnavailable
 from app.config import get_settings
-from app.services import loudness, master_advice, master_metrics, version_compare
+from app.services import (
+    loudness,
+    master_advice,
+    master_explain,
+    master_metrics,
+    version_compare,
+)
 from app.services import track_archive as archive
+from tests.conftest import _csrf_from
 from tests.test_master_metrics_0104 import METRICS, SINE, _page_master, render
 
 
@@ -174,3 +183,106 @@ def test_page_without_a_second_version_has_no_comparison(
 ):
     track, _ = _page_master(db_session, user, archive_env, monkeypatch)
     assert "data-version-compare" not in logged_client.get(f"/brani/{track.id}").text
+
+
+# Fase 8 sul confronto: le differenze misurate raccontate a parole.
+
+
+def _tx(text):
+    return text["key"]
+
+
+def _pair():
+    a = master(1, 1, lufs=-15.05, tp=0.71, true_peak_dbtp=0.25, sample_peak_dbfs=-0.1)
+    b = master(2, 2, lufs=-17.05, tp=-1.0, true_peak_dbtp=-1.2, sample_peak_dbfs=-1.5)
+    return version_compare.compare(a, b)
+
+
+def test_comparison_facts_hold_only_measured_differences():
+    facts = master_explain.compare_facts(_pair(), _tx)
+    assert "Versione A: v1" in facts and "Versione B: v2" in facts
+    assert "Integrated loudness: A -15.1 LUFS, B -17.1 LUFS, B meno A -2.0 LUFS" in facts
+    assert "True peak: A 0.25 dBTP, B -1.20 dBTP, B meno A -1.45 dBTP" in facts
+    # Misure che mancano a una delle due versioni non entrano.
+    assert "Crest factor" not in facts
+    assert "la versione A si abbassa di 2.0 dB" in facts
+
+
+def test_no_measured_difference_no_facts():
+    cmp = version_compare.compare(master(1, 1), master(2, 2))
+    assert master_explain.compare_facts(cmp, _tx) is None
+    with pytest.raises(master_explain.ExplainError):
+        master_explain.explain_comparison(cmp, _tx)
+
+
+def test_comparison_prompt_never_picks_a_version(monkeypatch):
+    seen = {}
+
+    def fake(prompt):
+        seen["prompt"] = prompt
+        return "B e' piu' bassa di 2.0 LUFS: ascoltale allo stesso volume."
+
+    monkeypatch.setattr(master_explain, "generate", fake)
+    result = master_explain.explain_comparison(_pair(), _tx)
+    assert result["text"].startswith("B e'")
+    assert "Non dire quale versione e' migliore" in seen["prompt"]
+    assert "Non proporre correzioni" in seen["prompt"]
+    monkeypatch.setattr(master_explain, "generate", lambda prompt: "B sale di 4.4 dB.")
+    with pytest.raises(master_explain.ExplainError):
+        master_explain.explain_comparison(_pair(), _tx)
+
+
+def _post_pair(client, track_id, a, b):
+    token = _csrf_from(client.get("/").text)
+    return client.post(
+        f"/api/catalog/tracks/{track_id}/comparison-explanation",
+        json={"a": a, "b": b},
+        headers={"X-CSRF-Token": token},
+    )
+
+
+def test_page_offers_the_comparison_explanation(
+    logged_client, db_session, user, archive_env, monkeypatch
+):
+    track, first, second = _two_versions(db_session, user, archive_env, monkeypatch)
+    page = logged_client.get(f"/brani/{track.id}").text
+    block = page.split("data-version-compare", 1)[1].split("</section>", 1)[0]
+    assert (
+        f'data-explain-url="/api/catalog/tracks/{track.id}/comparison-explanation"'
+        in block
+    )
+    assert "Spiegami le differenze in parole semplici" in block
+    monkeypatch.setattr(get_settings(), "sp_llm_enabled", False)
+    page = logged_client.get(f"/brani/{track.id}").text
+    block = page.split("data-version-compare", 1)[1].split("</section>", 1)[0]
+    assert "comparison-explanation" not in block
+
+
+def test_comparison_explanation_endpoint(
+    logged_client, db_session, user, archive_env, monkeypatch, caplog
+):
+    track, first, second = _two_versions(db_session, user, archive_env, monkeypatch)
+    monkeypatch.setattr(
+        master_explain, "generate", lambda prompt: "B e' piu' bassa: ascoltale alla pari."
+    )
+    caplog.set_level(logging.INFO, logger="sonarpush.audit")
+    response = _post_pair(logged_client, track.id, first.id, second.id)
+    assert response.status_code == 200
+    assert response.json()["text"].startswith("B e'")
+    assert "master.comparison_explanation" in caplog.text
+
+
+def test_comparison_explanation_refusals(
+    logged_client, db_session, user, archive_env, monkeypatch
+):
+    track, first, second = _two_versions(db_session, user, archive_env, monkeypatch)
+    assert _post_pair(logged_client, track.id, first.id, first.id).status_code == 422
+    assert _post_pair(logged_client, track.id, first.id, 999999).status_code == 404
+
+    def down(prompt):
+        raise LlmUnavailable("off")
+
+    monkeypatch.setattr(master_explain, "generate", down)
+    assert _post_pair(logged_client, track.id, first.id, second.id).status_code == 503
+    monkeypatch.setattr(get_settings(), "sp_llm_enabled", False)
+    assert _post_pair(logged_client, track.id, first.id, second.id).status_code == 409
