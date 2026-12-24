@@ -83,19 +83,14 @@ def test_generated_videos_and_pending_photos_do_not_count_as_pictures():
     assert _by_key(image_channels.rows([_media(6, "photo")]))["visuals"]["count"] == 1
 
 
-def test_the_images_tab_shows_the_channels_with_a_way_to_fix_them(
-    logged_client, db_session
-):
+def test_the_images_tab_no_longer_lists_the_channels(logged_client, db_session):
+    # The author removed the list from the Images tab (24/12/2026): the rows
+    # still feed the promotion checks.
     track = Track(title="Canali", catalog={"canvas_skip_reason": "Uscita senza Canvas"})
     db_session.add(track)
     db_session.commit()
     page = logged_client.get(f"/brani/{track.id}").text
-    panel = page.split('class="image-channels"', 1)[1].split("</ol>", 1)[0]
-    assert "Cosa serve a ogni canale" in page
-    cover = panel.split('data-channel="cover"', 1)[1].split("</li>", 1)[0]
-    assert "Manca" in cover and 'data-goto-tab="copertina"' in cover
-    canvas = panel.split('data-channel="canvas"', 1)[1].split("</li>", 1)[0]
-    assert "Saltato" in canvas
-    assert "Consegna senza Canvas: Uscita senza Canvas" in canvas
-    visuals = panel.split('data-channel="visuals"', 1)[1].split("</li>", 1)[0]
-    assert 'data-goto-tab="photo-upload-form"' in visuals
+    images = page.split('<section id="foto"', 1)[1].split('<section id="video"', 1)[0]
+    assert "image-channels" not in images
+    assert "Cosa serve a ogni canale" not in images
+    assert 'data-section-index="image-sections"' not in images

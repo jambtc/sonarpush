@@ -19,10 +19,46 @@
 {#- The master a material was made from, and a warning when it is no longer
     the active one (SIP-0098). Nothing for materials without a known master. -#}
 {% macro origin(source_id, when) %}{% set master = info.master_origins.get(source_id) if source_id else none %}{% if master %}<p class="origin{{ ' origin-stale' if not master.active }}" data-origin="{{ source_id }}"><span>{{ translate('From') }} <strong>{{ master.filename }}</strong></span> <span class="origin-meta">v{{ master.version }}{% if when %} · {{ when|local_time }}{% endif %}</span>{% if not master.active %}<span class="origin-warning">{{ translate('Made from an earlier master, not the active one: make it again.') }}</span>{% endif %}</p>{% endif %}{% endmacro %}
-{#- Measurements on the whole file (SIP-0104): numbers only, no verdict. The
-    one objective defect, clipping, is the only value with a colour. -#}
+{#- A text from the advice engine: an English key with its values. -#}
+{% macro tx(text) %}{{ translate_format(text.key, text.params) if text.params else translate(text.key) }}{% endmacro %}
+{#- Measurements on the whole file (SIP-0104). First what to do, against the
+    reference the author picked; then the numbers, with no verdict of their
+    own: clipping, the one objective defect, is the only value with a colour. -#}
 {% macro technical_metrics(media, measure) %}{% set m = media.get('metrics') %}{% if m %}
 <section class="metric-panel" data-metrics="{{ media.id }}">
+{% set profile = info.mastering_profile %}
+<form class="profile-pick" data-mastering-profile="{{ track.id }}">
+<label for="profile-{{ media.id }}">{{ translate('Reference') }}</label>
+<select id="profile-{{ media.id }}" name="id">{% for choice in info.mastering_profiles %}<option value="{{ choice.id }}"{{ ' selected' if choice.id == profile.id }}>{{ translate(choice.name) }}</option>{% endfor %}</select>
+<span class="profile-range">{{ translate_format('{low} to {high} LUFS · ceiling {ceiling} dBTP', {'low': '%.1f'|format(profile.loudness_min), 'high': '%.1f'|format(profile.loudness_max), 'ceiling': '%.1f'|format(profile.true_peak_ceiling)}) }}</span>
+<span class="profile-custom" data-profile-custom{{ ' hidden' if profile.id != 'custom' }}>
+<label>{{ translate('From') }} <input type="number" name="loudness_min" step="0.5" min="-30" max="-5" value="{{ profile.loudness_min }}" required></label>
+<label>{{ translate('to') }} <input type="number" name="loudness_max" step="0.5" min="-30" max="-5" value="{{ profile.loudness_max }}" required> LUFS</label>
+<label>{{ translate('Ceiling') }} <input type="number" name="true_peak_ceiling" step="0.1" min="-6" max="0" value="{{ profile.true_peak_ceiling }}" required> dBTP</label>
+<button type="submit" class="button button-ghost">{{ translate('Save') }}</button>
+</span>
+</form>
+<div class="advice-block" role="region" aria-label="{{ translate('What to do') }}">
+<h4>{{ translate('What to do') }}</h4>
+{% if media.advice %}<ol class="advice-list">
+{% for item in media.advice %}{% set severity = {'relevant': ('failed', 'Relevant technical problem'), 'recommended': ('needs_correction', 'Correction recommended'), 'observation': ('superseded', 'Note')}[item.severity] %}
+<li class="advice" data-advice="{{ item.code }}">
+<p class="advice-head"><span class="state state-{{ severity[0] }}">{{ translate(severity[1]) }}</span> <strong>{{ tx(item.title) }}</strong></p>
+{% if item.description %}<p>{{ tx(item.description) }}</p>{% endif %}
+{% if item.measured %}<p class="advice-values">{{ translate('Measured') }} <b>{{ tx(item.measured) }}</b>{% if item.desired %} · {{ translate('Target') }} <b>{{ tx(item.desired) }}</b>{% endif %}</p>{% endif %}
+{% if item.action %}<p class="advice-action">{{ tx(item.action) }}</p>{% endif %}
+{% set editor = item.get('audacity') %}{% if editor %}<div class="advice-editor" data-audacity-file="{{ editor.file }}">
+<p class="advice-file">{{ translate_format('In Audacity, open {file}', {'file': editor.file}) }}</p>
+<ol>{% for step in editor.steps %}<li>{{ tx(step) }}</li>{% endfor %}<li>{{ tx(editor.export) }}</li></ol>
+{% if editor.fallback %}<p class="advice-fallback">{{ tx(editor.fallback) }}</p>{% endif %}
+</div>{% endif %}
+{% if item.expected %}<p class="advice-expected">{{ translate('Expected, to check by uploading the new file:') }} true peak {{ '%.2f'|format(item.expected.true_peak_dbtp) }} dBTP{% if item.expected.integrated_lufs is not none %} · {{ '%.1f'|format(item.expected.integrated_lufs) }} LUFS{% endif %}</p>{% endif %}
+{% if item.causes %}<p class="advice-causes">{{ translate('Possible causes:') }} {% for cause in item.causes %}{{ tx(cause) }}{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% for warning in item.contraindications %}<p class="advice-contra">{{ tx(warning) }}</p>{% endfor %}
+</li>{% endfor %}
+</ol>
+{% else %}<p class="sub">{{ translate_format('Nothing to fix for the {profile} reference.', {'profile': translate(profile.name)}) }}</p>{% endif %}
+</div>
 <h4>{{ translate('Detailed measurements') }}</h4>
 <p class="sub">{{ translate_format('Measured on the whole file · {rate} kHz · {channels}', {'rate': (m.sample_rate / 1000)|round(1), 'channels': translate('stereo') if m.channels == 2 else translate('mono') if m.channels == 1 else m.channels ~ ' ' ~ translate('channels')}) }}</p>
 {% set level = m.loudness %}{% set stereo = m.stereo %}{% set dc = m.channels_detail|map(attribute='dc_offset_dbfs')|max %}
@@ -43,6 +79,14 @@
 <div{% if clip.runs %} class="metric-alert"{% endif %}><dt>{{ translate('Clipping') }}</dt><dd>{% if clip.runs %}{% set first = clip.first_seconds[0] %}{{ translate_format('{count} points, first at {time}', {'count': clip.runs, 'time': '%d:%02d'|format(first // 60, first % 60)}) }}{% else %}{{ translate('Absent') }}{% endif %}</dd></div>
 {% if m.over_full_scale %}<div class="metric-alert"><dt>{{ translate('Over full scale') }}</dt><dd>{{ translate_format('{count} samples', {'count': m.over_full_scale}) }}</dd></div>{% endif %}
 </dl>
+{#- Le bande sono una misura; cosa vogliano dire si decide ascoltando. Una
+    banda senza valore e' oltre la frequenza di campionamento del file. -#}
+{% set bands = m.bands|selectattr('level_db', 'ne', none)|list %}
+{% if bands %}
+<h4>{{ translate('Energy by band') }}</h4>
+<p class="sub">{{ translate('Whole track, per octave: 0 dB is the strongest band. Less energy above 12 kHz is normal for many instruments, and for AI-made or stem-separated tracks.') }}</p>
+<ol class="band-bars" aria-label="{{ translate('Energy by band') }}">{% for band in bands %}<li style="--level: {{ [0, 100 + band.level_db * 2.5]|max }}%" title="{{ translate(band.name) }} · {{ band.low_hz }}–{{ band.high_hz }} Hz"><span class="band-bar" aria-hidden="true"></span><strong aria-hidden="true">{{ '%.0f'|format(band.level_db) }}</strong><small aria-hidden="true">{{ band.label }}</small><span class="sr-only">{{ translate(band.name) }}, {{ band.low_hz }}–{{ band.high_hz }} Hz: {{ '%.1f'|format(band.level_db) }} dB</span></li>{% endfor %}</ol>
+{% endif %}
 {% if m.true_peak_differs %}<p class="sub">{{ translate_format('The true peak in the row above ({loudnorm} dBTP) comes from the normalization measure, which reads high on bright content. Measured here with 4x oversampling: {measured} dBTP.', {'loudnorm': '%.2f'|format(m.loudnorm_true_peak_dbtp), 'measured': '%.2f'|format(m.true_peak_dbtp)}) }}</p>{% endif %}
 </section>
 {% elif measure %}{% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('source_media_id', 'equalto', media.id)|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
@@ -205,8 +249,10 @@
 {% set active_masters = audio_media|selectattr('selected_master')|list %}
 <div class="studio-row"><div><h2>Audio</h2><p class="sub">Lavora, ascolta e scegli la versione definitiva.</p></div>
 {% if chain %}<span class="studio-step">{{ {'upload':'1 · Carica il file','analysis':'2 · Analisi','master':'3 · Master definitivo'}.get(chain.current, 'Audio pronto') }}</span>{% endif %}</div>
-<section id="audio-file" aria-label="File in lavorazione">
-{{ job_failure(info.failures.analysis) }}
+{#- Due tab: prima si legge il file, poi lo si lavora. Il file in lavorazione
+    sta sopra a entrambi, perche' e' lo stesso nei due. Senza file non c'e'
+    niente da dividere. -#}
+{% set audio_tabs = studio %}
 <form id="media-form" class="studio-source{{ ' drop-audio' if not studio }}">
 <input type="hidden" name="role" value="master">
 {% if studio %}
@@ -219,6 +265,9 @@
 <button type="submit" hidden>Carica</button>
 {% if studio %}<button type="button" data-studio-play>▶ Ascolta</button>{% endif %}
 <div class="upload-progress" data-upload-progress hidden><div class="stem-progress" role="progressbar" aria-label="Avanzamento caricamento audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-upload-progress-bar style="--progress: 0%"></span><strong data-upload-progress-value>0%</strong></div><p class="sub" data-upload-progress-status>Preparazione caricamento…</p></div></form>
+{% if audio_tabs %}<div class="section-index" data-section-index="audio-work" role="tablist" aria-label="{{ translate('Audio work') }}"><button type="button" role="tab" data-section="audio-file" aria-controls="audio-file" aria-selected="true">{{ translate('Technical analysis') }}</button><button type="button" role="tab" data-section="audio-master" aria-controls="audio-master" aria-selected="false">{{ translate('Master and EQ') }}</button></div>{% endif %}
+<section id="audio-file" aria-label="File in lavorazione"{% if audio_tabs %} class="panel-section" data-section-of="audio-work" role="tabpanel"{% endif %}>
+{{ job_failure(info.failures.analysis) }}
 {% if studio %}
 <section class="studio-technical"><div class="studio-row"><strong>Stato tecnico</strong><small>Riferimento −14 LUFS · True peak massimo −1,00 dBTP</small></div>
 {% for label, item in [('Originale',studio.original),('Master',studio.mastered)] if item %}
@@ -279,7 +328,7 @@
 </section>
 {% endif %}
 </section>
-<section id="audio-master" aria-label="Masterizzazione">
+<section id="audio-master" aria-label="Masterizzazione"{% if audio_tabs %} class="panel-section" data-section-of="audio-work" role="tabpanel" hidden{% endif %}>
 {{ job_failure(info.failures.master) }}
 {% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "artwork": ("/api/tracks/%d/artwork?thumbnail=1&v=%d"|format(track.id, track.updated_at.timestamp()|int)) if track_row.has_cover else "", "studio": info.get("audio_studio"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
 </section>
@@ -670,7 +719,7 @@
 <label><input type="radio" name="promo_gradient" value="ocean" data-gradient-start="#06B6D4" data-gradient-end="#2563EB"><span class="promo-gradient-swatch" style="--gradient-start:#06B6D4;--gradient-end:#2563EB"></span>Oceano</label>
 </div></fieldset><label>Sfocatura sfondo · <output data-promo-blur-value>{{ info.promo_background_blur }}</output><input type="range" name="promo_background_blur" min="0" max="60" step="1" value="{{ info.promo_background_blur }}"{% if promo_busy %} disabled{% endif %}></label>
 </details></article>
-<aside class="studio-preview"><h3>Anteprima</h3><small>9:16 · Video promozionale</small>
+<aside class="studio-preview"><div class="studio-row"><h3>Anteprima</h3><small>9:16 · Video promozionale</small></div>
 <div class="promo-layout-preview" data-promo-layout-preview style="--promo-gradient-start:#1ED760;--promo-gradient-end:#0B8F55"><div class="promo-preview-backdrop" data-promo-preview-backdrop></div><div class="promo-preview-content"><strong class="promo-preview-artist">{{ catalog.artist or 'Artista da indicare' }}</strong><div class="promo-preview-stage"><div class="promo-preview-cover"><video data-promo-preview-video muted loop playsinline preload="metadata" style="display:none"></video><img data-promo-preview-image src="{{ image_state.first_url }}" alt="{{ image_state.first_alt }}"></div></div><strong class="promo-preview-title">{{ info.get('promo_title', track.title[:100]) }}</strong><div class="promo-preview-spectrum" aria-hidden="true">{% for bar in range(18) %}<i style="--bar:{{ 25 + (bar * 17) % 70 }}%"></i>{% endfor %}</div><span class="promo-preview-cta">LISTEN TO SPOTIFY</span></div></div>
 {% if selected_masters %}
 <audio controls preload="metadata" data-promo-audio src="/api/catalog/media/{{ promo_master.id }}/preview">Il browser non supporta l'ascolto.</audio>
@@ -712,7 +761,7 @@
 <label>Sfocatura sfondo · <output data-youtube-blur-value>{{ youtube_settings.get('background_blur', 28) }}</output><input type="range" name="background_blur" min="0" max="60" step="1" value="{{ youtube_settings.get('background_blur', 28) }}"{% if youtube_busy %} disabled{% endif %}></label>
 <p class="sub">Sfondo sfocato facoltativo in tutte le sequenze. Immagine iniziale: 15 secondi. Immagine finale: ultimi 10 secondi. Una scena dura tutto il brano.</p>
 </article>
-<aside class="studio-preview"><h3>Anteprima</h3><small>16:9 · YouTube · Brano completo</small>
+<aside class="studio-preview"><div class="studio-row"><h3>Anteprima</h3><small>16:9 · YouTube · Brano completo</small></div>
 <label>Scena in anteprima<select data-youtube-scene><option value="intro">Inizio · primi 15 secondi</option><option value="canvas">Video / Canvas · parte centrale</option><option value="outro">Finale · ultimi 10 secondi</option></select></label>
 <canvas width="1920" height="1080" data-youtube-preview style="display:block;width:100%;height:auto;background:#000;border-radius:12px" aria-label="Anteprima grafica video YouTube"></canvas>
 {% if selected_masters %}<audio data-youtube-audio preload="none" src="/api/catalog/media/{{ selected_masters[0].id }}/preview"></audio>{% endif %}

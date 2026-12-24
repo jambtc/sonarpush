@@ -133,6 +133,9 @@ class Track(Base):
     )
 
     catalog: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    # Profilo di mastering scelto dall'autore (SIP-0104): un riferimento
+    # artistico, distinto da quello di piattaforma della normalizzazione.
+    mastering_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     music_style_analysis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     music_style_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     music_style_lyrics: Mapped[str | None] = mapped_column(Text, nullable=True)

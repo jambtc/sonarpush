@@ -68,7 +68,6 @@
     // pannello (SIP-0043). In quel caso si apre il pannello che la contiene e
     // ci si porta sopra; ricadere sul primo tab significava uscire da dove si
     // stava guardando.
-    if (id === 'copertina') id = 'foto';
     if (id && !tabs.some(t => t.dataset.tab === id)) {
       const inner = document.getElementById(id);
       const owner = inner && inner.closest('.dossier-panel');
@@ -1614,6 +1613,38 @@
   document.querySelectorAll('[data-loudness]').forEach(el => action(el, async () => {
     await api(`/api/catalog/media/${el.dataset.loudness}/loudness`, {}); location.reload();
   }));
+  // Mastering reference of the track (SIP-0104): a listed profile is saved as
+  // soon as it is picked; Custom first asks for its three values.
+  document.querySelectorAll('[data-mastering-profile]').forEach(form => {
+    const select = form.querySelector('select[name="id"]');
+    const custom = form.querySelector('[data-profile-custom]');
+    const save = async body => {
+      await api(`/api/catalog/tracks/${form.dataset.masteringProfile}/mastering-profile`, body, 'PUT');
+      dirtyForms.delete(form);
+      submitting = true;
+      location.reload();
+    };
+    select?.addEventListener('change', async () => {
+      if (select.value === 'custom') {
+        custom.hidden = false;
+        custom.querySelector('input')?.focus();
+        return;
+      }
+      custom.hidden = true;
+      select.disabled = true;
+      try { await save({ id: select.value }); }
+      catch (error) { select.disabled = false; show(error.message, true); }
+    });
+    action(form, async () => {
+      const data = new FormData(form);
+      await save({
+        id: 'custom',
+        loudness_min: Number(data.get('loudness_min')),
+        loudness_max: Number(data.get('loudness_max')),
+        true_peak_ceiling: Number(data.get('true_peak_ceiling')),
+      });
+    });
+  });
   const backingRoot = document.querySelector('[data-stem-backing]');
   const backingButton = backingRoot?.querySelector('[data-backing-generate]');
   const backingSelect = backingRoot?.querySelector('[data-backing-target]');

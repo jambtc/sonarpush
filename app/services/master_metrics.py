@@ -50,6 +50,43 @@ CLIP_LEVEL = 0.9999
 CLIP_RUN = 3
 MAX_EVENTS = 50
 
+# Spettro per bande musicali (fase 5): media su tutto il brano, non su una
+# finestra. Bande di larghezza diversa si confrontano per ottava: densita' di
+# potenza per la frequenza centrale, cioe' energia per unita' di frequenza
+# logaritmica. Un rumore rosa vi risulta piatto.
+SPECTRUM_NFFT = 8192
+BANDS = (
+    ("sub_bass", 20, 40),
+    ("deep_bass", 40, 80),
+    ("bass_body", 80, 150),
+    ("warmth", 150, 250),
+    ("build_up", 250, 500),
+    ("low_mids", 500, 1000),
+    ("definition", 1000, 2000),
+    ("presence", 2000, 4000),
+    ("attack", 4000, 6000),
+    ("brilliance", 6000, 8000),
+    ("detail", 8000, 12000),
+    ("air", 12000, 16000),
+    ("extension", 16000, 20000),
+)
+
+BAND_NAMES = {
+    "sub_bass": "Sub-bass",
+    "deep_bass": "Deep bass",
+    "bass_body": "Bass body",
+    "warmth": "Warmth",
+    "build_up": "Build-up",
+    "low_mids": "Low mids",
+    "definition": "Definition",
+    "presence": "Presence",
+    "attack": "Attack",
+    "brilliance": "Brilliance",
+    "detail": "Detail",
+    "air": "Air",
+    "extension": "Upper extension",
+}
+
 FLOOR_DB = -120.0
 # Sotto questo livello lo short-term e' silenzio, non musica (gate assoluto
 # di EBU R128).
@@ -230,6 +267,40 @@ def _runs(mask: np.ndarray, carry: int, last: bool) -> tuple[list[tuple[int, int
     return runs, 0
 
 
+def _bands(power: np.ndarray, rate: int) -> list[dict]:
+    """Livello per ottava di ogni banda, in dB rispetto alla banda piu' forte.
+
+    Una banda oltre la frequenza di Nyquist del file non c'e': resta senza
+    valore invece di sembrare un vuoto.
+    """
+    hz_per_bin = rate / SPECTRUM_NFFT
+    nyquist = rate / 2
+    raw: list[float | None] = []
+    for _, low, high in BANDS:
+        first, last = math.ceil(low / hz_per_bin), math.floor(high / hz_per_bin)
+        if high > nyquist or last < first:
+            raw.append(None)
+            continue
+        density = float(power[first : last + 1].mean())
+        center = math.sqrt(low * high)
+        raw.append(10 * math.log10(density * center) if density > 0 else None)
+    top = max((value for value in raw if value is not None), default=None)
+    return [
+        {
+            "key": key,
+            "name": BAND_NAMES[key],
+            # Etichetta corta sotto la barra: la frequenza da cui parte.
+            "label": f"{low // 1000}k" if low >= 1000 else str(low),
+            "low_hz": low,
+            "high_hz": high,
+            "level_db": round(value - top, 1)
+            if value is not None and top is not None
+            else None,
+        }
+        for (key, low, high), value in zip(BANDS, raw, strict=True)
+    ]
+
+
 def _signal(path: str, rate: int, channels: int, workdir: Path) -> dict:
     pcm = workdir / "master.f32"
     result = process.run(
@@ -276,6 +347,9 @@ def _signal(path: str, rate: int, channels: int, workdir: Path) -> dict:
     events: list[float] = []
     cross = mono = 0.0
     blocks: list[float] = []
+    window = np.hanning(SPECTRUM_NFFT)
+    power = np.zeros(SPECTRUM_NFFT // 2 + 1)
+    spectrum_frames = 0
 
     for start in range(0, frames, chunk):
         _check()
@@ -290,6 +364,14 @@ def _signal(path: str, rate: int, channels: int, workdir: Path) -> dict:
         if channels == 2:
             cross += float(np.dot(x[:, 0], x[:, 1]))
             mono += float(np.square(x[:, 0] + x[:, 1]).sum())
+        # Spettro della somma mono, finestre affiancate dentro il pezzo: il
+        # resto sotto una finestra (meno del 2% di un pezzo) si scarta.
+        mid = x.mean(axis=1)
+        usable = len(mid) - len(mid) % SPECTRUM_NFFT
+        if usable:
+            windows = mid[:usable].reshape(-1, SPECTRUM_NFFT) * window
+            power += np.square(np.abs(np.fft.rfft(windows, axis=1))).sum(axis=0)
+            spectrum_frames += windows.shape[0]
         for channel in range(channels):
             runs, carry[channel] = _runs(
                 level[:, channel] >= CLIP_LEVEL, carry[channel], last
@@ -377,6 +459,7 @@ def _signal(path: str, rate: int, channels: int, workdir: Path) -> dict:
         "over_full_scale": int(over_full_scale.sum()),
         "stereo": stereo,
         "true_peak_blocks": {"seconds": BLOCK_SECONDS, "dbtp": blocks},
+        "bands": _bands(power / spectrum_frames, rate) if spectrum_frames else [],
     }
 
 
@@ -433,6 +516,8 @@ def payload(row: MasterTechnicalAnalysis | None, loudness: dict | None) -> dict 
         "clipping": metrics["clipping"],
         "over_full_scale": metrics["over_full_scale"],
         "stereo": metrics["stereo"],
+        # Misure prese prima della fase 5 non hanno le bande.
+        "bands": metrics.get("bands", []),
         # Il true peak della riga di stato viene da loudnorm: se le due letture
         # si separano, la pagina lo dice invece di mostrare due numeri muti.
         "loudnorm_true_peak_dbtp": reference,

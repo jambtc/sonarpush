@@ -210,10 +210,18 @@ def test_audio_upload_and_master_share_one_workspace(
         assert section in page, section
     assert "File in lavorazione" in page
     assert "Masterizzazione" in page
-    assert 'data-section-index="audio"' not in page
-    assert page.index('id="media-form"') < page.index('class="studio-technical"')
+    # Due tab sotto il file in lavorazione: prima si legge, poi si lavora.
+    assert 'data-section-index="audio-work"' in page
+    assert page.index('id="media-form"') < page.index('data-section-index="audio-work"')
     assert page.index('class="studio-technical"') < page.index('id="audio-master"')
-    assert '<section id="audio-master" aria-label="Masterizzazione">' in page
+    assert (
+        '<section id="audio-file" aria-label="File in lavorazione" class="panel-section"'
+        ' data-section-of="audio-work" role="tabpanel">' in page
+    )
+    assert (
+        '<section id="audio-master" aria-label="Masterizzazione" class="panel-section"'
+        ' data-section-of="audio-work" role="tabpanel" hidden>' in page
+    )
     # I materiali hanno un indice proprio (SIP-0081): la prima e' lo stem.
     assert (
         '<section class="panel-section" data-section-of="materiali" id="audio-stem"'

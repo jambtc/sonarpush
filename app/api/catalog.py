@@ -50,6 +50,7 @@ from app.models import (
 from app.services import (
     artist_profiles,
     artwork,
+    audacity_steps,
     audio_chain,
     audio_preview,
     business_parties,
@@ -60,8 +61,10 @@ from app.services import (
     eq_mastering,
     image_channels,
     loudness,
+    master_advice,
     master_metrics,
     mastering,
+    mastering_profiles,
     mp3_export,
     music_analysis,
     promo_checks,
@@ -114,12 +117,36 @@ def media_download_name(media: TrackMedia, title: str) -> str:
     return f"{prefix}-track-{media.track_id}-{role}-v{media.version}{suffix}"
 
 
+def _advice(session: Session, media, track, metrics_row, measure) -> list[dict]:
+    """What to do with a master version, with its steps in Audacity (SIP-0104)."""
+    if metrics_row is None or track is None:
+        return []
+    profile = mastering_profiles.resolve(track.mastering_profile)
+    items = master_advice.advise(metrics_row.metrics, measure, profile)
+    if items:
+        # The file the author exports becomes the next master version.
+        latest = session.scalar(
+            select(func.max(TrackMedia.version)).where(
+                TrackMedia.track_id == media.track_id, TrackMedia.role == "master"
+            )
+        )
+        target = round(profile["true_peak_ceiling"] - master_advice.MARGIN_DB, 2)
+        for item in items:
+            item["audacity"] = audacity_steps.steps(
+                item, track.title, (latest or 0) + 1, target
+            )
+    return items
+
+
 def media_dict(session: Session, media: TrackMedia) -> dict:
     track = session.get(Track, media.track_id)
     measure = (
         loudness.payload(loudness.analysis_for(session, media))
         if media.role == "master"
         else None
+    )
+    metrics_row = (
+        master_metrics.analysis_for(session, media) if media.role == "master" else None
     )
     return {
         "id": media.id,
@@ -140,11 +167,9 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         "selected_cover": bool(track and track.selected_cover_media_id == media.id),
         "loudness": measure,
         # Misure tecniche sul file intero (SIP-0104).
-        "metrics": master_metrics.payload(
-            master_metrics.analysis_for(session, media), measure
-        )
-        if media.role == "master"
-        else None,
+        "metrics": master_metrics.payload(metrics_row, measure),
+        # Cosa fare, calcolato dalle misure e dal profilo del brano (SIP-0104).
+        "advice": _advice(session, media, track, metrics_row, measure),
         # Riferimenti per la forma d'onda del master (SIP-0079): dove il
         # guadagno previsto porterebbe il segnale oltre il tetto.
         "peak_marks": loudness.peak_marks(measure),
@@ -743,13 +768,15 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         # I codici tutti insieme, come tabella di valori (SIP-0058).
         "codes": codes_for(session, track, release_items),
         "jobs": job_rows,
-        # What each channel needs from the images, side by side (SIP-0101).
-        "image_channels": image_rows,
         # What a post needs before publishing it by hand (SIP-0103).
         "promo_checks": promo_checks.rows(publish_kit, media, image_rows),
         # Which master each material came from, and if it is still active
         # (SIP-0098).
         "master_origins": derivative_origin.masters(media),
+        # Mastering reference chosen for the track, and the ones to pick from
+        # (SIP-0104).
+        "mastering_profile": mastering_profiles.resolve(track.mastering_profile),
+        "mastering_profiles": mastering_profiles.choices(),
         # A failed job says so in its own section (SIP-0097).
         "failures": {
             "analysis": g.last_failure(job_rows, ("loudness",)),
@@ -2780,6 +2807,40 @@ class TextRequest(d.Input):
     # brano nasce. Facoltative, come nel percorso guidato di cui prende il
     # posto (SIP-0037).
     brief: str | None = Field(default=None, max_length=2000)
+
+
+class MasteringProfileIn(d.Input):
+    id: str = Field(max_length=32)
+    loudness_min: float | None = None
+    loudness_max: float | None = None
+    true_peak_ceiling: float | None = None
+
+
+@router.put(
+    "/api/catalog/tracks/{track_id}/mastering-profile",
+    dependencies=[Depends(require_csrf)],
+)
+def save_mastering_profile(
+    track_id: int,
+    payload: MasteringProfileIn,
+    session: Session = Depends(get_session),
+    user: User = Depends(require_user),
+):
+    track = get(session, Track, track_id)
+    try:
+        choice = mastering_profiles.validate(payload.model_dump(exclude_none=True))
+    except mastering_profiles.ProfileError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    track.mastering_profile = choice
+    session.add(
+        AuditEvent(
+            kind="track.mastering_profile",
+            subject=f"track:{track.id}",
+            detail=f"profile={choice['id'] if choice else 'none'} user={user.id}",
+        )
+    )
+    session.commit()
+    return {"profile": mastering_profiles.resolve(track.mastering_profile)}
 
 
 class PromotionCopyIn(d.Input):

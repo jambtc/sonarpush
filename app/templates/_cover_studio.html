@@ -6,37 +6,12 @@
 {% set jobs = info.jobs|selectattr('kind','equalto','cover_adapt')|list %}
 {% set busy = jobs|selectattr('state','in',['queued','running','cancel_requested'])|first %}
 <section id="foto" class="panel dossier-panel" role="tabpanel">
-{#- What each channel needs from the images, and whether it has it (SIP-0101). -#}
-{% set channel_states = {'ready': ('state-accepted', translate('Ready')), 'missing': ('state-draft', translate('Missing')), 'unfit': ('state-failed', translate('Not suitable')), 'check': ('state-running', translate('To check')), 'skipped': ('state-closed', translate('Skipped'))} %}
-<div class="image-channels" role="region" aria-labelledby="image-channels-title">
-<h2 id="image-channels-title">{{ translate('What each channel needs') }}</h2>
-<ol class="check-rows">
-{% for row in info.image_channels %}{% set state = channel_states[row.state] %}
-<li class="check-row" data-channel="{{ row.key }}" data-check-state="{{ row.state }}">
-  <span class="check-thumb">{% if row.thumb_id %}<img src="/api/catalog/media/{{ row.thumb_id }}/thumbnail" alt="" width="56" height="56" loading="lazy">{% else %}<svg aria-hidden="true"><use href="/static/icons.svg#{{ 'video' if row.key == 'canvas' else 'image' }}"></use></svg>{% endif %}</span>
-  <div class="check-main">
-    <strong>{{ translate(row.name) }}</strong>
-    <span class="check-req">{{ translate(row.requirement) }}</span>
-    {% if row.detail or row.count %}<span class="check-detail">{% if row.key == 'visuals' %}{{ translate('1 file available') if row.count == 1 else translate_format('{count} files available', {'count': row.count}) }}{% else %}{{ row.detail }}{% endif %}</span>{% endif %}
-    {% if row.note == 'below_recommended' %}<span class="check-note">{{ translate('Accepted, but 3000 px is recommended.') }}</span>{% elif row.state == 'skipped' %}<span class="check-note">{{ translate_format('Delivered without Canvas: {reason}', {'reason': row.note}) }}</span>{% elif row.note %}<span class="check-note">{{ row.note }}</span>{% endif %}
-  </div>
-  <span class="state {{ state[0] }}">{{ state[1] }}</span>
-  {% if row.state != 'ready' %}<button type="button" class="button button-ghost" data-goto-tab="{{ row.target }}">{{ translate(row.action) }}</button>{% else %}<span class="check-action-gap" aria-hidden="true"></span>{% endif %}
-</li>
-{% endfor %}
-</ol>
-</div>
+{#- Same shape as Video: tools on the left card, preview on the right. -#}
 <div id="copertina" data-selected="{{ chosen.id if chosen else '' }}">
-<div class="art-row art-heading"><h2>Copertina</h2>
-<span role="status" data-art-status>{{ 'Preparazione in corso' if busy else 'Confermata' if chosen else 'Da confermare' }}</span></div>
 <div class="art-workspace">
-{% if sources %}
-<figure>
-<div class="cover-editor-stage"><img draggable="false" loading="lazy" alt="Anteprima copertina per {{ track.title }}"></div>
-<figcaption data-cover-hint></figcaption>
-</figure>
-{% endif %}
-<div class="art-tools">
+<article class="art-tools">
+<div class="art-row art-heading"><h2 class="sr-only">{{ translate('Cover') }}</h2>
+<span role="status" data-art-status>{{ 'Preparazione in corso' if busy else 'Confermata' if chosen else 'Da confermare' }}</span></div>
 {% if busy %}
 <p data-cover-phase>{{ busy.phase }}</p>
 <div class="stem-progress cover-work-progress" role="progressbar" aria-label="Preparazione copertina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ busy.progress or 0 }}"><span data-cover-progress-bar style="--progress: {{ busy.progress or 0 }}%"></span><strong data-cover-progress>{{ busy.progress or 0 }}%</strong></div>
@@ -44,7 +19,7 @@
 {% if jobs and jobs[0].state == 'failed' %}<p role="alert" class="error">Preparazione non riuscita. {{ jobs[0].error or 'Riprova.' }}</p>{% endif %}
 <div data-cover-edit {{ 'hidden' if chosen or busy }}>
 <form id="photo-upload-form">
-<div class="art-row"><h3>Immagini del brano</h3>
+<div class="art-row"><h3>{{ translate('1 · Choose the image') }}</h3>
 <input type="hidden" name="role" value="photo">
 <input type="file" name="file" accept="image/jpeg,image/png,image/webp" hidden required>
 <button type="button" class="art-link" data-add-photo><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Carica foto</button>
@@ -67,7 +42,7 @@
 {% endfor %}
 </div>
 <form data-cover-adapt-form>
-<div class="art-row"><h3>Inquadratura</h3>
+<div class="art-row"><h3>{{ translate('2 · Framing') }}</h3>
 <button type="button" class="art-link" data-cover-reset><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Ripristina</button></div>
 <input type="hidden" name="mode" value="crop">
 <div class="art-modes" role="group" aria-label="Inquadratura">
@@ -100,7 +75,16 @@
 <button type="button" data-goto-tab="video">Vai a Video →</button></div>
 </div>
 {% endif %}
-</div>
+</article>
+{% if sources %}
+<aside class="art-preview">
+<div class="art-row"><h3>{{ translate('Preview') }}</h3><small>1:1 · {{ translate('Cover') }}</small></div>
+<figure>
+<div class="cover-editor-stage"><img draggable="false" loading="lazy" alt="Anteprima copertina per {{ track.title }}"></div>
+<figcaption data-cover-hint></figcaption>
+</figure>
+</aside>
+{% endif %}
 </div>
 {% if legacy_artwork %}<p>Copertina caricata dal vecchio percorso guidato:</p>
 <div class="cover-preview"><img src="/api/tracks/{{ track.id }}/artwork" alt="Copertina legacy"></div>
