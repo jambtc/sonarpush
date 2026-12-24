@@ -21,6 +21,15 @@ from app.services import track_archive as archive
 from app.services.generation_runner import execute
 
 
+@pytest.fixture(autouse=True)
+def scratch_vault(tmp_path, monkeypatch):
+    """measure() decodes into the vault's scratch folder: keep it in tmp_path.
+
+    CI has no writable /vault, unlike the local container.
+    """
+    monkeypatch.setattr(get_settings(), "sp_vault_path", str(tmp_path / "vault"))
+
+
 @pytest.fixture
 def archive_env(tmp_path, monkeypatch):
     settings = get_settings()
