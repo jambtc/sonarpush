@@ -2000,6 +2000,13 @@
     if (!await window.sonarpushConfirm(`Eliminare definitivamente tutti i file audio del brano? ${deps.length} originali audio, master e stem, con relative copie audio generate. Immagini, copertine, video e documenti resteranno. L'operazione non può essere annullata.`, { requiredText: 'ELIMINA' })) return;
     await api(`/api/catalog/tracks/${track}/archive`, { confirm: true, confirmation: 'ELIMINA' }, 'DELETE'); location.reload();
   });
+  const deleteTrack = document.querySelector('#delete-track');
+  if (deleteTrack) action(deleteTrack, async () => {
+    const title = deleteTrack.dataset.trackTitle || 'questo brano';
+    if (!await window.sonarpushConfirm(`Eliminare definitivamente “${title}” con tutti i suoi file, versioni e collegamenti? L'operazione non può essere annullata.`, { requiredText: 'ELIMINA' })) return;
+    await api(`/api/tracks/${track}`, { expected_updated_at: deleteTrack.dataset.updatedAt, confirmation: 'ELIMINA' }, 'DELETE');
+    location.assign('/');
+  });
   document.querySelectorAll('[data-transfer]').forEach(el => action(el, async () => {
     if (!await window.sonarpushConfirm('Confermi archivio persistente e download del master? La copia legacy conserva la scadenza originale.')) return;
     await api(`/api/catalog/tracks/${track}/transfer/${el.dataset.transfer}`, { confirm: true }); location.reload();

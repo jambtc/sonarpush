@@ -384,6 +384,7 @@ a.row-next:hover { color: var(--brand); }
 .empty-stage { min-height: 390px; display: grid; place-content: center; justify-items: center; padding: 50px 20px; text-align: center; background: linear-gradient(145deg, rgba(28,33,48,.72), rgba(14,17,25,.85)); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
 .empty-stage h2 { margin: 8px 0; color: var(--text); font-size: 1.5rem; text-transform: none; letter-spacing: -.02em; }
 .empty-stage > p:not(.eyebrow) { max-width: 470px; color: var(--muted); }
+.empty-stage[hidden] { display: none; }
 .empty-art { width: 80px; height: 80px; display: grid; place-items: center; margin-bottom: 18px; color: var(--brand); background: var(--brand-soft); border-radius: 26px; transform: rotate(-4deg); }
 .empty-art svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .pagination { justify-content: center; padding: 28px 0; }

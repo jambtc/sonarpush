@@ -83,14 +83,25 @@ def _quarantine(paths: list[Path]) -> DeletionPlan:
 
 
 def prepare(
-    session: Session, track: Track, user_id: int, expected_updated_at
+    session: Session,
+    track: Track,
+    user_id: int,
+    expected_updated_at,
+    *,
+    typed_consent: bool = False,
 ) -> DeletionPlan:
-    """Quarantine owned files and stage DB removal; caller commits then destroys."""
+    """Quarantine owned files and stage DB removal; caller commits then destroys.
+
+    With ``typed_consent`` (the author typed the confirmation word) an open
+    track can be deleted too, and a release shared with other tracks only
+    loses this track. Without it the track must be concluded and alone in its
+    releases. Active jobs always block the deletion.
+    """
     generation.vault_lock(session)
     session.refresh(track, with_for_update=True)
     if track.updated_at != expected_updated_at:
         raise TrackDeletionError("Il brano e' cambiato: ricarica la pagina e riprova.")
-    if not track.closed_at:
+    if not track.closed_at and not typed_consent:
         raise TrackDeletionError("Concludere il brano prima di eliminarlo.")
 
     campaign_ids = _ids(session, select(Campaign.id).where(Campaign.track_id == track.id))
@@ -104,20 +115,26 @@ def prepare(
             "Lavorazioni attive: attendere o annullarle prima di eliminare."
         )
 
-    release_ids = _ids(
+    all_release_ids = _ids(
         session,
         select(ReleaseTrack.release_id).where(ReleaseTrack.track_id == track.id),
     )
-    for release_id in release_ids:
+    release_ids: list[int] = []
+    shared_release_ids: list[int] = []
+    for release_id in all_release_ids:
         members = session.scalar(
             select(func.count(ReleaseTrack.id)).where(
                 ReleaseTrack.release_id == release_id
             )
         )
         if (members or 0) > 1:
-            raise TrackDeletionError(
-                "Rimuovere prima il brano da album o release con altre tracce."
-            )
+            if not typed_consent:
+                raise TrackDeletionError(
+                    "Rimuovere prima il brano da album o release con altre tracce."
+                )
+            shared_release_ids.append(release_id)
+        else:
+            release_ids.append(release_id)
 
     media = list(
         session.scalars(select(TrackMedia).where(TrackMedia.track_id == track.id))
@@ -165,6 +182,7 @@ def prepare(
             user_id,
             campaign_ids,
             release_ids,
+            shared_release_ids,
             media,
             assets,
             plan,
@@ -181,6 +199,7 @@ def _stage_database_removal(
     user_id: int,
     campaign_ids: list[int],
     release_ids: list[int],
+    shared_release_ids: list[int],
     media: list[TrackMedia],
     assets: list[Asset],
     plan: DeletionPlan,
@@ -312,13 +331,26 @@ def _stage_database_removal(
         session.execute(delete(ReleaseTrack).where(ReleaseTrack.release_id == release_id))
         session.execute(delete(Release).where(Release.id == release_id))
 
+    if shared_release_ids:
+        # Other tracks keep the release: only this track's link goes away.
+        session.execute(
+            delete(ReleaseTrack).where(
+                ReleaseTrack.track_id == track.id,
+                ReleaseTrack.release_id.in_(shared_release_ids),
+            )
+        )
+
     track_id = track.id
+    title = track.title
     session.delete(track)
     session.add(
         AuditEvent(
             kind="track.deleted",
             subject=f"track:{track_id}",
-            detail=f"user={user_id} files={len(plan.files)} bytes={plan.bytes}",
+            detail=(
+                f"user={user_id} title={title!r} "
+                f"files={len(plan.files)} bytes={plan.bytes}"
+            ),
         )
     )
     session.flush()
