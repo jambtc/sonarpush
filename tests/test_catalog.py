@@ -329,6 +329,51 @@ def test_artist_profile_is_reusable_and_selected_by_track(
     assert db_session.get(ArtistProfile, profile_id) is None
 
 
+@pytest.mark.parametrize(
+    ("platform", "url"),
+    [
+        ("spotify", "https://open.spotify.com/user/example"),
+        ("spotify", "https://open.spotify.com.invalid/artist/example"),
+        ("apple_music", "https://open.spotify.com/artist/example"),
+        ("youtube", "https://www.youtube.com/user/example"),
+        ("spotify", "https://open.spotify.com/artist/../user/example"),
+        ("website", "https://[invalid"),
+    ],
+)
+def test_invalid_artist_destination(logged_client, platform, url):
+    result = logged_client.post(
+        "/api/catalog/artists",
+        json={"name": "Invalid profile", "links": {platform: url}},
+        headers=headers(logged_client),
+    )
+    assert result.status_code == 409
+
+
+def test_artist_platforms_and_duplicate_website(logged_client):
+    links = {
+        "spotify": "https://open.spotify.com/intl-it/artist/abc?si=123",
+        "youtube_music": "https://music.youtube.com/channel/UCabc",
+        "amazon_music": "https://music.amazon.it/artists/ABC/name",
+        "apple_music": "https://music.apple.com/it/artist/name/123",
+        "deezer": "https://www.deezer.com/it/artist/123",
+        "tidal": "https://tidal.com/browse/artist/123",
+        "website": "https://example.org/",
+    }
+    created = logged_client.post(
+        "/api/catalog/artists",
+        json={"name": "Artist", "links": links},
+        headers=headers(logged_client),
+    )
+    assert created.status_code == 200
+    links["website"] = links["spotify"]
+    changed = logged_client.put(
+        f"/api/catalog/artists/{created.json()['id']}",
+        json={"name": "Artist", "links": links},
+        headers=headers(logged_client),
+    )
+    assert changed.status_code == 409
+
+
 def test_artist_profiles_page_and_link_validation(logged_client, track, archive_env):
     # L'elenco e' un elenco: il modulo sta nella sua pagina (SIP-0053).
     page = logged_client.get("/artisti")

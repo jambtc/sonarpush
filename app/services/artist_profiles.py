@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import ArtistProfile, AuditEvent, Track
 from app.services import generation as g
+from app.web import translate_format
 
 PLATFORMS = {
     "spotify": "Spotify",
@@ -22,6 +24,45 @@ PLATFORMS = {
     "tidal": "TIDAL",
     "website": "Sito ufficiale",
 }
+
+
+# Match public artist pages locally. Never fetch user-supplied links.
+_ARTIST_PAGES = {
+    "spotify": r"open\.spotify\.com/(?:intl-[a-z]{2}/)?artist/[A-Za-z0-9]+",
+    "apple_music": r"music\.apple\.com/(?:[a-z]{2}/)?artist/(?:[^/]+/)?[\w-]+",
+    "itunes": r"itunes\.apple\.com/(?:[a-z]{2}/)?artist/(?:[^/]+/)?[\w-]+",
+    "youtube": r"(?:(?:www|m)\.)?youtube\.com/(?:@[^/]+|(?:channel|c)/[^/]+)",
+    "youtube_music": r"music\.youtube\.com/(?:channel/[^/]+|@[^/]+)",
+    "amazon_music": (
+        r"music\.amazon\.(?:com|co\.uk|co\.jp|com\.au|com\.br|com\.mx|"
+        r"it|de|es|fr|ca|in|nl|se|pl|be)"
+        r"/artists/[A-Za-z0-9]+(?:/[^/]+)?"
+    ),
+    "deezer": r"(?:www\.)?deezer\.com/(?:[a-z]{2}/)?artist/\d+",
+    "tidal": r"(?:(?:www|listen)\.)?tidal\.com/(?:browse/)?artist/\d+",
+}
+
+
+def _valid_link(platform: str, value: str) -> bool:
+    try:
+        url = urlsplit(value)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username is not None
+            or url.port not in (None, 443)
+            or "\\" in value
+            or any(c.isspace() or not c.isprintable() for c in value)
+        ):
+            return False
+    except ValueError:
+        return False
+    if platform == "website":
+        return True
+    path = unquote(url.path).removesuffix("/")
+    if "\\" in path or any(part in (".", "..") for part in path.split("/")):
+        return False
+    return re.fullmatch(_ARTIST_PAGES[platform], url.hostname + path) is not None
 
 
 class ArtistProfileError(ValueError):
@@ -41,11 +82,17 @@ def clean_links(values: dict) -> dict[str, str]:
         value = str(values.get(platform) or "").strip()
         if not value:
             continue
-        parsed = urlsplit(value)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username:
-            raise ArtistProfileError(f"Link {PLATFORMS[platform]} non valido.")
-        if len(value) > 512:
-            raise ArtistProfileError(f"Link {PLATFORMS[platform]} troppo lungo.")
+        if (
+            len(value) > 512
+            or not _valid_link(platform, value)
+            or value in links.values()
+        ):
+            raise ArtistProfileError(
+                translate_format(
+                    "Enter a unique HTTPS profile link for {platform}.",
+                    {"platform": PLATFORMS[platform]},
+                )
+            )
         links[platform] = value
     return links
 

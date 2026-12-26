@@ -130,6 +130,16 @@ def test_homepage_lists_tracks_as_rows_with_accessible_navigation(
     assert 'id="confirm-dialog"' in page
 
 
+def test_artist_before_release(logged_client, db_session):
+    track = make_track(db_session, "No artist", artist="")
+    row = _row(logged_client.get("/").text, track.id)
+    assert f'href="/brani/{track.id}#dati">Indicare l’artista</a>' in row
+    track.catalog = {**track.catalog, "artist": "Artist"}
+    db_session.commit()
+    row = _row(logged_client.get("/").text, track.id)
+    assert f'href="/brani/{track.id}#release">Creare una release</a>' in row
+
+
 def test_open_row_links_the_track_and_its_next_action(logged_client, db_session):
     track = make_track(db_session, "Riga aperta")
     link_release(db_session, track)
