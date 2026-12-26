@@ -10,11 +10,59 @@ function readQueue(audio) {
   } catch { return [] }
 }
 
+function clock(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '–:––'
+  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+}
+
+function bindControls(audio, current) {
+  const panel = audio.closest('[data-track-player]')?.querySelector('[data-audio-controls]')
+  if (!panel) return
+  const toggle = panel.querySelector('button')
+  const seek = panel.querySelector('input')
+  const times = panel.querySelector('span')
+  const error = panel.querySelector('p')
+  function render() {
+    const ready = Number.isFinite(audio.duration) && audio.duration > 0
+    const measured = Number(current()?.duration ?? audio.dataset.duration)
+    const duration = ready ? audio.duration : measured > 0 ? measured : NaN
+    toggle.textContent = audio.paused ? toggle.dataset.play : toggle.dataset.pause
+    seek.disabled = !ready
+    seek.max = ready ? audio.duration : 0
+    seek.value = audio.currentTime
+    times.textContent = clock(audio.currentTime) + ' / ' + clock(duration)
+    seek.setAttribute('aria-valuetext', times.textContent)
+  }
+  toggle.addEventListener('click', () => {
+    if (!audio.paused) return audio.pause()
+    audio.play()?.catch((reason) => {
+      if (reason?.name !== 'AbortError') error.hidden = false
+    })
+  })
+  seek.addEventListener('input', () => {
+    if (!seek.disabled) audio.currentTime = seek.valueAsNumber
+    render()
+  })
+  for (const event of ['loadedmetadata', 'durationchange', 'timeupdate', 'pause', 'play', 'emptied', 'ended']) {
+    audio.addEventListener(event, render)
+  }
+  audio.addEventListener('error', () => { error.hidden = false })
+  for (const event of ['loadstart', 'playing']) {
+    audio.addEventListener(event, () => { error.hidden = true })
+  }
+  error.hidden = !audio.error
+  render()
+  audio.controls = false
+  panel.hidden = false
+}
+
 export function initTrackListen(audio, win = window) {
   if (!audio) return null
   const session = win.navigator?.mediaSession
   const queue = readQueue(audio)
   let index = queue.findIndex((track) => String(track.id) === audio.dataset.trackId)
+
+  bindControls(audio, () => queue[index])
 
   function describe() {
     const track = queue[index]

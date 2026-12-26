@@ -244,8 +244,19 @@
     {% else %}<svg aria-hidden="true"><use href="/static/icons.svg#image"></use></svg>{% endif %}
   </button>
   <div><h1>{{ track.title }}</h1><small>{{ catalog.artist or 'Artista da indicare' }}{% if catalog.instrumental is not none %} · {{ 'Strumentale' if catalog.instrumental else 'Con voce' }}{% endif %}</small></div>
-  {% if listen.audio_url %}<audio controls preload="metadata" src="{{ listen.audio_url }}" data-saved-source data-track-id="{{ track.id }}" data-offline-url="{{ listen.offline_url or '' }}" data-listen-queue='{{ listen_queue|tojson|forceescape }}'>Il browser non supporta l'ascolto audio.</audio>
-  {% elif selected_masters %}<audio controls preload="metadata" src="/api/catalog/media/{{ selected_masters[0].id }}/preview">Il browser non supporta l'ascolto audio.</audio>
+  {% if listen.audio_url or selected_masters %}
+  <div data-track-player>
+    <audio controls preload="metadata" data-track-id="{{ track.id }}"
+      {% if listen.audio_url %}src="{{ listen.audio_url }}" data-saved-source data-offline-url="{{ listen.offline_url or '' }}" data-duration="{{ listen.duration }}"
+      {% else %}src="/api/catalog/media/{{ selected_masters[0].id }}/preview" data-duration="{{ selected_masters[0].technical.get('duration') or 0 }}"{% endif %}
+      data-listen-queue='{{ listen_queue|tojson|forceescape }}'>{{ translate('Audio playback unavailable.') }}</audio>
+    <div hidden data-audio-controls>
+      <button type="button" data-play="{{ translate('Play') }}" data-pause="{{ translate('Pause') }}"></button>
+      <span></span>
+      <input type="range" min="0" step="0.1" value="0" aria-label="{{ translate('Playback position') }}">
+      <p hidden role="alert">{{ translate('Audio playback unavailable.') }}</p>
+    </div>
+  </div>
   {% else %}<button type="button" data-goto-tab="file">Carica e ascolta l’originale</button>{% endif %}
   <div class="track-phase">
     {% if track.closed_at %}Concluso{% else %}

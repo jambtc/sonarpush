@@ -90,6 +90,9 @@ def test_the_track_page_carries_the_playable_neighbours(
     page = logged_client.get(f"/brani/{last.id}").text
     found = re.search(r"data-listen-queue='([^']*)'", page)
     assert found
+    assert "data-audio-controls" in page
+    assert 'data-play="Ascolta"' in page
+    assert 'data-duration="' in page
     queue = json.loads(html.unescape(found.group(1)))
     # Tracks without audio are skipped: next and previous always play.
     assert [item["id"] for item in queue] == [first.id, last.id]

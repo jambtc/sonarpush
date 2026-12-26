@@ -84,3 +84,26 @@ describe('track page player', () => {
     expect(document.querySelector('audio').getAttribute('src')).toBeNull()
   })
 })
+
+it('shows the measured duration before metadata, seeks and reports playback failure', async () => {
+  document.body.innerHTML = `<div data-track-player><audio controls data-duration="122"></audio>
+    <div hidden data-audio-controls><button data-play="Play" data-pause="Pause"></button>
+    <input type="range"><span></span><p hidden>Error</p></div></div>`
+  const audio = document.querySelector('audio')
+  initTrackListen(audio)
+  expect(audio.controls).toBe(false)
+  expect(document.querySelector('span').textContent).toBe('0:00 / 2:02')
+  const seek = document.querySelector('input')
+  expect(seek.disabled).toBe(true)
+  Object.defineProperty(audio, 'duration', { value: 123 })
+  audio.dispatchEvent(new Event('loadedmetadata'))
+  expect(seek.disabled).toBe(false)
+  seek.value = '71'
+  seek.dispatchEvent(new Event('input'))
+  expect(audio.currentTime).toBe(71)
+  expect(document.querySelector('span').textContent).toBe('1:11 / 2:03')
+  audio.play = vi.fn().mockRejectedValue(new Error())
+  document.querySelector('button').click()
+  await Promise.resolve()
+  expect(document.querySelector('p').hidden).toBe(false)
+})
