@@ -6,6 +6,7 @@ import { initTrackRows } from './track-rows.js'
 import { initTrackListen } from './track-listen.js'
 import { initMidiStems } from './midi-stems.js'
 import { initMobileNav } from './mobile-nav.js'
+import { initLogin } from './login.js'
 import { initLogoutCleanup, initOffline, initSavedSource } from './offline.js'
 import { initSavedTracks } from './saved-tracks.js'
 import './styles/app.css'
@@ -28,6 +29,7 @@ document.querySelectorAll('[data-vue-island]').forEach((element) => {
 
 initTrackRows(document.querySelector('#homepage, #collections-workspace'))
 initMobileNav()
+initLogin()
 initOffline()
 initLogoutCleanup()
 initSavedSource()
