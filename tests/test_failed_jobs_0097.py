@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import wave
+from datetime import UTC, datetime
 
 import pytest
 
@@ -95,6 +96,27 @@ def test_a_newer_job_of_the_same_kind_hides_the_failure(
     page = logged_client.get(f"/brani/{track.id}").text
     assert "data-job-failure" not in page
     assert "non riuscita" not in page
+
+
+def test_closed_track_flags_residual_problems_in_header(
+    logged_client, db_session, user, archive_env
+):
+    track, master = _track(db_session, user)
+    track.closed_at = datetime.now(UTC)
+    _job(db_session, track, master, "youtube_video", "failed", "internal detail")
+
+    def header():
+        page = logged_client.get(f"/brani/{track.id}").text
+        return page.split('class="track-hero"', 1)[1].split("</section>", 1)[0]
+
+    hero = header()
+    assert "Concluso" in hero
+    assert 'data-goto-tab="video-youtube"' in hero
+    assert "internal detail" not in hero
+    assert 'data-goto-tab="depositi"' in hero
+    assert 'data-goto-tab="documentazione"' in hero
+    _job(db_session, track, master, "youtube_video", "succeeded")
+    assert 'data-goto-tab="video-youtube"' not in header()
 
 
 def test_a_cancelled_job_is_not_a_failure(logged_client, db_session, user, archive_env):

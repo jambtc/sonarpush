@@ -17,6 +17,45 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
+describe('stem player warning in the track header', () => {
+  const init = new Function('root', source.slice(
+    source.indexOf("  const bench = document.querySelector('[data-stem-bench]')"),
+    source.indexOf("  document.querySelectorAll('[data-job-timer]')"),
+  ))
+  let warning, sources
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    const row = '<div data-stem-row><input data-stem-volume><button data-stem-mute></button><button data-stem-solo></button></div>'
+    document.body.innerHTML = `<div data-stem-warning hidden></div>
+      <section data-stem-bench><button data-stem-play disabled></button>
+      <input data-stem-seek disabled><p data-stem-state></p>${row}${row}</section>`
+    init(document.body)
+    warning = document.querySelector('[data-stem-warning]')
+    sources = document.querySelectorAll('audio')
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('clears a slow load warning only when all sources are ready', () => {
+    expect(warning.hidden).toBe(true)
+    vi.advanceTimersByTime(30000)
+    sources[0].dispatchEvent(new Event('canplaythrough'))
+    expect(warning.hidden).toBe(false)
+    sources[1].dispatchEvent(new Event('canplaythrough'))
+    expect(warning.hidden).toBe(true)
+    expect(document.querySelector('[data-stem-play]').disabled).toBe(false)
+  })
+
+  it('reports an error immediately even if another source becomes ready', () => {
+    sources[0].dispatchEvent(new Event('error'))
+    sources[1].dispatchEvent(new Event('canplaythrough'))
+    expect(warning.hidden).toBe(false)
+    expect(document.querySelector('[data-stem-play]').disabled).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
 describe('stem separation start', () => {
   it('shows local status immediately then reloads even on the same section', async () => {
     vi.useFakeTimers()

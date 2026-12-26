@@ -812,6 +812,7 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
             "analysis": g.last_failure(job_rows, ("loudness",)),
             "master": g.last_failure(job_rows, audio_chain.PRODUCING_KINDS),
             "stems": g.last_failure(job_rows, ("stems",)),
+            "youtube": g.last_failure(job_rows, ("youtube_video",)),
         },
         "capacity": archive.capacity(session),
         # La copia MP3 si genera dal master selezionato per la consegna, non da

@@ -1590,25 +1590,35 @@
         p.audio.volume = audible ? Math.min(1, p.volume) * bankVolume : 0;
       });
     };
+    const warning = root.querySelector('[data-stem-warning]');
+    const loadingTimer = setTimeout(() => { warning.hidden = false; }, 30000);
+    let failed = false;
     let ready = 0;
     players.forEach(p => {
       p.audio.addEventListener('canplaythrough', () => {
+        if (failed) return;
         ready += 1;
         // Un banco che parte con quattro sorgenti su sei da' un'idea sbagliata
         // del risultato: si aspetta che ci siano tutte.
         state.textContent = `Pronte ${ready} di ${players.length}`;
         if (ready === players.length) {
+          clearTimeout(loadingTimer);
+          warning.hidden = true;
           playBtn.disabled = false;
           seek.disabled = false;
           state.textContent = 'Pronto';
         }
       }, { once: true });
       p.audio.addEventListener('error', () => {
+        failed = true;
+        clearTimeout(loadingTimer);
+        warning.hidden = false;
+        players.forEach(player => player.audio.pause());
+        showPlaying(false);
+        playBtn.disabled = seek.disabled = true;
         state.textContent = 'Una sorgente non si carica: il banco resta fermo.';
       });
     });
-    players.forEach(p => p.audio.load());
-
     const master = players[0];
     // Il comando ha la forma del riproduttore del browser ma resta un comando
     // unico per sei sorgenti: sei riproduttori nativi sarebbero sei
@@ -1627,6 +1637,7 @@
         playing ? 'Ferma tutte le sorgenti' : 'Ascolta tutte le sorgenti',
       );
     };
+    players.forEach(p => p.audio.load());
     playBtn.addEventListener('click', async () => {
       if (master.audio.paused) {
         const from = master.audio.currentTime;

@@ -256,6 +256,18 @@
     {% endif %}
     {% endif %}
   </div>
+  {% set warnings = [
+    (info.failures.youtube, 'video-youtube', 'YouTube video generation failed'),
+    (info.failures.analysis, 'audio-file', 'Loudness analysis failed'),
+    (info.failures.master, 'audio-master', 'Master processing failed'),
+    (info.failures.stems, 'audio-stem', 'Stem separation failed'),
+    (track.closed_at and not info.deposit_check.complete, 'depositi', 'Deposit incomplete'),
+    (track.closed_at and info.tab_status.documentazione.code != 'ready', 'documentazione', 'Optional documents or score incomplete')
+  ] %}
+  {% for active, target, label in warnings if active %}
+  <div class="notice-warn"><button type="button" data-goto-tab="{{ target }}">{{ translate(label) }}</button></div>
+  {% endfor %}
+  <div class="notice-warn" data-stem-warning role="status" hidden><button type="button" data-goto-tab="audio-stem">{{ translate('Stem player not ready') }}</button></div>
 </section>
 <div class="dossier-layout">
 <div class="desktop-sections">
