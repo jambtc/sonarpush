@@ -173,6 +173,22 @@ describe('track list rows', () => {
     expect(root.querySelector('audio').getAttribute('src')).toBeNull()
   })
 
+  it('opens above a low trigger and repositions on resize', () => {
+    const root = page()
+    api = initTrackRows(root)
+    const menu = root.querySelector('details')
+    const panel = menu.querySelector('button')
+    panel.className = 'row-menu-panel'
+    Object.defineProperty(panel, 'scrollHeight', { value: 140 })
+    menu.getBoundingClientRect = () => ({ top: window.innerHeight - 100, bottom: window.innerHeight - 56 })
+    menu.open = true
+    menu.dispatchEvent(new Event('toggle'))
+    expect(menu.classList.contains('opens-up')).toBe(true)
+    menu.getBoundingClientRect = () => ({ top: 50, bottom: 94 })
+    window.dispatchEvent(new Event('resize'))
+    expect(menu.classList.contains('opens-up')).toBe(false)
+  })
+
   it('closes the row menu with a click elsewhere or Escape', () => {
     const root = page()
     api = initTrackRows(root)

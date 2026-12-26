@@ -187,7 +187,7 @@ select option { color: var(--text); background: var(--surface-1); }
 .brand b { color: var(--brand); }
 .brand-mark { width: 36px; height: 36px; display: grid; place-items: center; color: white; background: linear-gradient(145deg, #8387ff, #5256dc); border-radius: 12px; box-shadow: 0 8px 26px rgba(99, 102, 241, .32); }
 .brand-mark svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.app-bar svg, .topbar-actions svg, .mobile-nav svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-bar svg, .saved-bar .app-back svg, .topbar-actions svg, .mobile-nav svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .account { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
 .account-avatar { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; color: white; background: var(--surface-3); border: 1px solid var(--border-strong); border-radius: 50%; font-weight: 750; }
 .account-copy { display: grid; min-width: 0; line-height: 1.25; }
@@ -370,7 +370,8 @@ a.row-next:hover { color: var(--brand); }
 .row-menu summary::-webkit-details-marker { display: none; }
 .row-menu summary:hover, .row-menu[open] summary { color: var(--text); background: var(--surface-3); }
 .row-menu summary svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
-.row-menu-panel { position: absolute; z-index: 10; top: calc(100% + 6px); right: 0; min-width: 210px; display: grid; padding: 6px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-raised); }
+.row-menu .row-menu-panel { position: absolute; z-index: 31; top: calc(100% + 6px); right: 0; width: min(210px, 100vw - 48px); max-width: none; overflow: auto; overflow-wrap: anywhere; display: grid; padding: 6px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow-raised); }
+.row-menu.opens-up .row-menu-panel { top: auto; bottom: calc(100% + 6px); }
 .row-menu-panel .text-action, .row-menu-panel .playlist-host .text-action { width: 100%; min-height: 40px; padding: 0 10px; text-align: left; color: var(--text); text-decoration: none; display: flex; align-items: center; border-radius: 8px; }
 .row-menu-panel .text-action:hover { background: var(--surface-3); }
 .row-menu-panel .text-action.danger { color: #ff9b9b; }
