@@ -1,5 +1,7 @@
 {
   "Version {version} confirmed for delivery.": "Versione {version} confermata per la consegna.",
+  "Set the artist": "Indicare l’artista",
+  "Enter a unique HTTPS profile link for {platform}.": "Inserisci un link HTTPS univoco al profilo {platform}.",
   "Identity": "Identità",
   "Production": "Produzione",
   "Distribution": "Distribuzione",

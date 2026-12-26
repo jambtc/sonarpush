@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.services import distribution as d
 from app.services import generation as g
+from app.web import translate
 
 PAGE_SIZES = (10, 25, 50)
 VIEWS = ("aperti", "tutti", "conclusi")
@@ -250,18 +251,20 @@ def row_info(session: Session, track: Track) -> Row:
     states = sorted({r.state for r in releases})
     codes_ready = not missing_codes(session, track, releases[-1].id if releases else None)
     promotion_ready = _promotion_ready(session, track.id)
+    if not releases and not (track.catalog.get("artist") or "").strip():
+        action = translate("Set the artist")
+        href = f"/brani/{track.id}#dati"
+    else:
+        action = _next_action(releases, missing, int(codes_ready), promotion_ready)
+        href = _next_href(track.id, releases, int(codes_ready), promotion_ready)
     return Row(
         track=track,
         releases=releases,
         states=states,
         missing=missing,
         identifiers=identifiers,
-        next_action=(
-            "Lavorazione conclusa"
-            if track.closed_at
-            else _next_action(releases, missing, int(codes_ready), promotion_ready)
-        ),
-        next_href=_next_href(track.id, releases, int(codes_ready), promotion_ready),
+        next_action="Lavorazione conclusa" if track.closed_at else action,
+        next_href=href,
         progress=_progress(releases, missing),
         # Non il solo Track.artwork_path: una copertina caricata
         # nell'archivio persistente (tab Copertina) non passa piu' da li'.
