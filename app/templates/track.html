@@ -8,7 +8,7 @@
 <h4>{{ translate('Bandwidth profile of the content') }}</h4>
 <canvas data-spectrum-canvas width="900" height="190" aria-label="{{ translate('Average energy by frequency') }}">{{ translate('Average energy by frequency') }}</canvas>
 <dl class="metric-grid" data-spectrum-bands hidden></dl>
-<p class="sub" data-spectrum-status>{{ translate('Measuring bandwidth…') }}</p>
+<p class="sub" data-spectrum-status aria-live="polite" data-error="{{ translate('Bandwidth unavailable. Reload to try again.') }}">{{ translate('Measuring bandwidth…') }}</p>
 </section>{% endmacro %}
 {#- A failed job says so where it is relaunched (SIP-0097). -#}
 {% macro job_failure(job) %}{% if job %}<div class="alert alert-danger job-failure" role="alert" data-job-failure="{{ job.kind }}">
@@ -334,7 +334,7 @@
 {% if studio %}
 {% set source = studio.original %}
 <span class="source-note" aria-hidden="true">♫</span><div><strong>{{ source.filename }}</strong>
-<div class="sub">Originale caricato{% if source.technical.bit_depth %} · {{ source.technical.bit_depth }} bit{% endif %}{% if source.technical.sample_rate %} · {{ source.technical.sample_rate|float / 1000 }} kHz{% endif %}</div></div>
+<div class="sub">Originale caricato{% set seconds = source.technical.get('duration')|float|round|int %}{% if seconds > 0 %} · {{ translate('Duration') }} {{ '%02d:%02d'|format(seconds // 60, seconds % 60) }}{% endif %}{% if source.technical.bit_depth %} · {{ source.technical.bit_depth }} bit{% endif %}{% if source.technical.sample_rate %} · {{ source.technical.sample_rate|float / 1000 }} kHz{% endif %}</div></div>
 {% else %}<div><h3>Carica l’originale</h3><p>Trascina qui il file audio oppure sceglilo dal dispositivo. L’analisi parte subito.</p></div>{% endif %}
 <input type="file" name="file" hidden>
 <button type="button" class="ghost" data-pick-audio>{{ 'Carica nuova versione' if studio else '＋ Scegli file audio' }}</button>
@@ -386,7 +386,7 @@
       <h4>{{ translate('Waveform and peaks') }}</h4>
       <canvas data-peak-canvas width="900" height="160" aria-label="{{ translate('Waveform of the master, with the moments the normalization would compress') }}">{{ translate('Waveform of the master, with the moments the normalization would compress') }}</canvas>
       <p class="peak-legend"><span class="peak-key peak-key-ceiling" aria-hidden="true"></span>{{ translate('True peak ceiling') }} <span class="peak-key peak-key-threshold" aria-hidden="true"></span>{{ translate('Over this line, the gain crosses the ceiling') }} <span class="peak-key peak-key-marked" aria-hidden="true"></span>{{ translate('Moments to rework') }}</p>
-      <p data-peak-status aria-live="polite">{{ translate('Loading waveform…') }}</p>
+      <p data-peak-status aria-live="polite" data-error="{{ translate('Waveform unavailable. Reload to try again.') }}">{{ translate('Loading waveform…') }}</p>
       </section>
       {% endif %}
     </div>

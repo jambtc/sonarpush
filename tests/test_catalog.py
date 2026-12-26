@@ -1933,6 +1933,7 @@ def test_master_waveform_panel_carries_the_peak_marks(
     _, master, _ = prepared
     body = logged_client.get(f"/brani/{master.track_id}").text
     assert "data-peak-panel" not in body
+    assert "Durata 00:04" in body
 
     profile = loudness.profile()
     db_session.add(
