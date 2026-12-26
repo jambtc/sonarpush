@@ -1,4 +1,7 @@
 {
+  "Access is limited to accounts set up by invitation. Contact the studio administrator for access or help with your password.": "Accesso riservato agli account configurati su invito. Per accedere o ricevere assistenza con la password, contatta chi gestisce lo studio.",
+  "Enter a valid email address.": "Inserisci un indirizzo email valido.",
+  "Enter your password.": "Inserisci la password.",
   "Version {version} confirmed for delivery.": "Versione {version} confermata per la consegna.",
   "Set the artist": "Indicare l’artista",
   "Enter a unique HTTPS profile link for {platform}.": "Inserisci un link HTTPS univoco al profilo {platform}.",

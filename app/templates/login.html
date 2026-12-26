@@ -12,7 +12,7 @@
   <main class="login-shell">
     <section class="login-story" aria-label="sonarpush">
       <a class="brand" href="/"><span class="brand-mark"><svg><use href="/static/icons.svg#music"></use></svg></span><span><strong>sonar</strong><b>push</b></span></a>
-      <div><p class="eyebrow">Music release workspace</p><h1>Dal master<br>alla pubblicazione.</h1><p>Brani, crediti, media e distribuzione in un unico flusso chiaro.</p></div>
+      <div><p class="eyebrow">Music release workspace</p><h1>Dal master <br>alla pubblicazione.</h1><p>Brani, crediti, media e distribuzione in un unico flusso chiaro.</p></div>
       <p class="login-foot">Archivio privato · Controllo umano · File lossless</p>
     </section>
     <section class="login-card">
@@ -28,16 +28,19 @@
 
       <label>
         Email
-        <input type="email" name="email" autocomplete="username" required autofocus>
+        <input type="email" name="email" autocomplete="username" required data-error="email-error">
       </label>
+      <span id="email-error" hidden>{{ translate('Enter a valid email address.') }}</span>
 
       <label>
         Password
-        <input type="password" name="password" autocomplete="current-password" required>
+        <input type="password" name="password" autocomplete="current-password" required data-error="password-error">
       </label>
+      <span id="password-error" hidden>{{ translate('Enter your password.') }}</span>
 
       <button type="submit" class="button button-primary">Entra</button>
     </form>
+    <p class="sub">{{ translate('Access is limited to accounts set up by invitation. Contact the studio administrator for access or help with your password.') }}</p>
     </section>
   </main>
   {% if vite.available %}<script type="module" src="{{ vite.file }}"></script>{% endif %}
