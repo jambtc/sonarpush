@@ -103,3 +103,19 @@ describe('tracks saved on this phone (SIP-0095)', () => {
     expect(root.querySelector('[data-saved-unsupported]').hidden).toBe(false)
   })
 })
+
+it('sizes the back icon outside the signed-in app bar', async () => {
+  const { readFileSync } = await import('node:fs')
+  const template = readFileSync('app/templates/saved.html', 'utf8')
+  document.body.innerHTML = template.match(/<header[\s\S]*?<\/header>/)[0]
+  const style = document.createElement('style')
+  style.textContent = readFileSync('frontend/styles/app.css', 'utf8')
+  document.head.append(style)
+  try {
+    const icon = getComputedStyle(document.querySelector('.app-back svg'))
+    expect(icon.width).toBe('19px')
+    expect(icon.height).toBe('19px')
+  } finally {
+    style.remove()
+  }
+})

@@ -308,10 +308,23 @@ export function initTrackRows(root, win = window) {
 
   // One row menu open at a time; a click elsewhere or Escape closes it.
   const menus = () => [...list.querySelectorAll('details.row-menu[open]')]
+  function placeMenu(menu) {
+    const panel = menu.querySelector('.row-menu-panel')
+    if (!panel) return
+    const { top, bottom } = menu.getBoundingClientRect()
+    const above = top - 12
+    const below = win.innerHeight - bottom - 12
+    const up = below < panel.scrollHeight + 2 && above > below
+    menu.classList.toggle('opens-up', up)
+    panel.style.maxHeight = Math.max(0, up ? above : below) + 'px'
+  }
+  const reposition = () => menus().forEach(placeMenu)
+  win.addEventListener?.('resize', reposition)
   list.addEventListener('toggle', (event) => {
     const opened = event.target
     if (!opened.matches?.('details.row-menu') || !opened.open) return
     menus().forEach((menu) => { if (menu !== opened) menu.open = false })
+    placeMenu(opened)
   }, true)
   function onClick(event) {
     menus().forEach((menu) => { if (!menu.contains(event.target)) menu.open = false })
@@ -362,6 +375,7 @@ export function initTrackRows(root, win = window) {
     toggle,
     destroy: () => {
       destroyPlayer()
+      win.removeEventListener?.('resize', reposition)
       doc.removeEventListener('keydown', onKey)
       doc.removeEventListener('click', onClick)
     },
