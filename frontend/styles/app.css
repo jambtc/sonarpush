@@ -1341,7 +1341,9 @@ a.row-next:hover { color: var(--brand); }
 @media (max-width: 620px) {
   .ab-player { grid-template-columns: auto auto minmax(0, 1fr); }
   .ab-player output { grid-column: 1 / -1; text-align: left; }
-  .compare-table { display: block; overflow-x: auto; }
+  .compare-table { table-layout: fixed; font-size: 13px; }
+  .compare-table :is(th,td) { padding: 8px 2px; white-space: normal; overflow-wrap: anywhere; }
+  .compare-table thead th:first-child { width: 31%; }
 }
 /* The reference picked for the track, then what to do against it: the part a
    musician acts on comes before the numbers. */

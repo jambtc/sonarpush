@@ -141,10 +141,10 @@
     });
   });
   if (tabs.length) activateTab(location.hash.slice(1));
-  async function api(url, body, method = 'POST') {
+  async function api(url, body, method = 'POST', signal) {
     const headers = { 'X-CSRF-Token': csrf };
     if (!(body instanceof FormData)) headers['Content-Type'] = 'application/json';
-    const response = await fetch(url, { method, headers, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
+    const response = await fetch(url, { method, headers, signal, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) {
       const issue = Array.isArray(data.detail) ? data.detail[0] : null;
@@ -2283,6 +2283,16 @@
     }).observe(element);
   };
 
+  async function loadGraph(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60000);
+    try {
+      return await api(url, undefined, 'GET', controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /* Profilo di banda (SIP-0077): misura del contenuto, non del contenitore.
      Nessun verdetto: il grafico e i livelli si leggono confrontando file dello
      stesso brano. */
@@ -2293,7 +2303,11 @@
     const referenceId = panel.dataset.spectrumReference;
     const isMaster = panel.dataset.spectrumRole === "master";
     let profile = null, reference = null, pending = false;
-    const load = id => api(`/api/catalog/media/${id}/spectrum`, undefined, 'GET');
+    const load = async id => {
+      const result = await loadGraph(`/api/catalog/media/${id}/spectrum`);
+      if (!result?.curve?.length || !Array.isArray(result.bands)) throw new Error();
+      return result;
+    };
     const label = hz => hz >= 1000 ? `${(hz / 1000).toFixed(hz % 1000 ? 1 : 0)}k` : String(Math.round(hz));
     const drawSpectrum = () => {
       if (!canvas || !profile) return;
@@ -2401,8 +2415,9 @@
             status.textContent += ' · riferimento non misurabile';
           }
         }
-      } catch (error) {
-        status.textContent = error.message;
+      } catch {
+        profile = null;
+        status.textContent = status.dataset.error;
       } finally { pending = false; }
     };
     whenVisible(panel, () => { if (profile) drawSpectrum(); else refresh(); });
@@ -2512,11 +2527,13 @@
       if (pending) return;
       pending = true;
       try {
-        wave = await api(`/api/catalog/media/${panel.dataset.peakPanel}/waveform`, undefined, 'GET');
+        wave = await loadGraph(`/api/catalog/media/${panel.dataset.peakPanel}/waveform`);
+        if (!wave?.data?.[0]?.length || !(wave.duration > 0)) throw new Error();
         draw();
         render();
-      } catch (error) {
-        status.textContent = error.message;
+      } catch {
+        wave = null;
+        status.textContent = status.dataset.error;
       } finally { pending = false; }
     });
     window.addEventListener('resize', () => { if (canvas?.clientWidth) draw(); });
