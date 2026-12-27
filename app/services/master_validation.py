@@ -24,10 +24,10 @@ FIX = "fix"
 ISSUE = "issue"
 
 LABELS = {
-    READY: "Ready to publish",
-    NOTES: "Ready, with notes",
-    FIX: "Correction recommended",
-    ISSUE: "Relevant technical problem",
+    READY: "Validated",
+    NOTES: "Validated with notes",
+    FIX: "Needs correction",
+    ISSUE: "Needs correction",
 }
 
 # Codici dei consigli che parlano del profilo di genere, non del file.
@@ -132,4 +132,13 @@ def assess(
         state = NOTES
     else:
         state = READY
-    return {"state": state, "label": LABELS[state], "levels": levels}
+    passed = state in (READY, NOTES)
+    complete = bool(metrics) and all(
+        check["ok"] is not None for check in levels["mandatory"]
+    )
+    return {
+        "state": state,
+        "validated": passed and complete,
+        "label": "Incomplete measurements" if passed and not complete else LABELS[state],
+        "levels": levels,
+    }

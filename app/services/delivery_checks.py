@@ -97,6 +97,8 @@ def _master_check(master_validation: dict) -> dict:
     Advice only: the package does not wait for it, the author decides.
     """
     state = master_validation["state"]
+    if state in ("ready", "notes") and not master_validation.get("validated", True):
+        state = "fix"
     return {
         "key": "master_check",
         "name": "Technical check of the master",
