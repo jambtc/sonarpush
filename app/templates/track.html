@@ -21,10 +21,27 @@
 {% macro origin(source_id, when) %}{% set master = info.master_origins.get(source_id) if source_id else none %}{% if master %}<p class="origin{{ ' origin-stale' if not master.active }}" data-origin="{{ source_id }}"><span>{{ translate('From') }} <strong>{{ master.filename }}</strong></span> <span class="origin-meta">v{{ master.version }}{% if when %} · {{ when|local_time }}{% endif %}</span>{% if not master.active %}<span class="origin-warning">{{ translate('Made from an earlier master, not the active one: make it again.') }}</span>{% endif %}</p>{% endif %}{% endmacro %}
 {#- A text from the advice engine: an English key with its values. -#}
 {% macro tx(text) %}{{ translate_format(text.key, text.params) if text.params else translate(text.key) }}{% endmacro %}
+{% macro advice_item(item, primary=false) %}
+{% set severity = {'relevant': ('failed', 'Relevant technical problem'), 'recommended': ('needs_correction', 'Correction recommended'), 'observation': ('superseded', 'Note')}[item.severity] %}
+<div class="advice" data-advice="{{ item.code }}">
+<p class="advice-head"><span class="state state-{{ severity[0] }}">{{ translate(severity[1]) }}</span> <strong>{{ tx(item.title) }}</strong></p>
+{% if item.action %}<p class="advice-action">{{ tx(item.action) }}</p>{% endif %}
+{% set editor = item.get('audacity') %}{% if editor %}<div class="advice-editor" data-audacity-file="{{ editor.file }}">
+<p class="advice-file">{{ translate_format('In Audacity, open {file}', {'file': editor.file}) }}</p>
+<ol>{% for step in editor.steps %}<li>{{ tx(step) }}</li>{% endfor %}<li>{{ tx(editor.export) }}</li>{% if primary %}<li>{{ translate('Upload the new version and run the check again.') }}</li>{% endif %}</ol>
+{% if editor.fallback %}<p class="advice-fallback">{{ tx(editor.fallback) }}</p>{% endif %}
+</div>{% endif %}
+{% if item.description %}<p>{{ tx(item.description) }}</p>{% endif %}
+{% if item.measured %}<p class="advice-values">{{ translate('Measured') }} <b>{{ tx(item.measured) }}</b>{% if item.desired %} · {{ translate('Target') }} <b>{{ tx(item.desired) }}</b>{% endif %}</p>{% endif %}
+{% if item.expected %}<p class="advice-expected">{{ translate('Expected, to check by uploading the new file:') }} true peak {{ '%.2f'|format(item.expected.true_peak_dbtp) }} dBTP{% if item.expected.integrated_lufs is not none %} · {{ '%.1f'|format(item.expected.integrated_lufs) }} LUFS{% endif %}</p>{% endif %}
+{% if item.causes %}<p class="advice-causes">{{ translate('Possible causes:') }} {% for cause in item.causes %}{{ tx(cause) }}{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% for warning in item.contraindications %}<p class="advice-contra">{{ tx(warning) }}</p>{% endfor %}
+</div>
+{% endmacro %}
 {#- Measurements on the whole file (SIP-0104). First what to do, against the
     reference the author picked; then the numbers, with no verdict of their
     own: clipping, the one objective defect, is the only value with a colour. -#}
-{% macro technical_metrics(media, measure) %}{% set m = media.get('metrics') %}{% if m %}
+{% macro technical_metrics(media, measure, primary) %}{% set m = media.get('metrics') %}{% if m %}
 <section class="metric-panel" data-metrics="{{ media.id }}">
 {% set profile = info.mastering_profile %}
 <form class="profile-pick" data-mastering-profile="{{ track.id }}">
@@ -38,27 +55,11 @@
 <button type="submit" class="button button-ghost">{{ translate('Save') }}</button>
 </span>
 </form>
-<div class="advice-block" role="region" aria-label="{{ translate('What to do') }}">
-<h4>{{ translate('What to do') }}</h4>
-{% if media.advice %}<ol class="advice-list">
-{% for item in media.advice %}{% set severity = {'relevant': ('failed', 'Relevant technical problem'), 'recommended': ('needs_correction', 'Correction recommended'), 'observation': ('superseded', 'Note')}[item.severity] %}
-<li class="advice" data-advice="{{ item.code }}">
-<p class="advice-head"><span class="state state-{{ severity[0] }}">{{ translate(severity[1]) }}</span> <strong>{{ tx(item.title) }}</strong></p>
-{% if item.description %}<p>{{ tx(item.description) }}</p>{% endif %}
-{% if item.measured %}<p class="advice-values">{{ translate('Measured') }} <b>{{ tx(item.measured) }}</b>{% if item.desired %} · {{ translate('Target') }} <b>{{ tx(item.desired) }}</b>{% endif %}</p>{% endif %}
-{% if item.action %}<p class="advice-action">{{ tx(item.action) }}</p>{% endif %}
-{% set editor = item.get('audacity') %}{% if editor %}<div class="advice-editor" data-audacity-file="{{ editor.file }}">
-<p class="advice-file">{{ translate_format('In Audacity, open {file}', {'file': editor.file}) }}</p>
-<ol>{% for step in editor.steps %}<li>{{ tx(step) }}</li>{% endfor %}<li>{{ tx(editor.export) }}</li></ol>
-{% if editor.fallback %}<p class="advice-fallback">{{ tx(editor.fallback) }}</p>{% endif %}
+{% set remaining = media.advice[1:] if primary else media.advice %}
+{% if remaining %}<div class="advice-block">
+<h4>{{ translate('Other checks and notes') }}</h4>
+<ul class="advice-list">{% for item in remaining %}<li>{{ advice_item(item) }}</li>{% endfor %}</ul>
 </div>{% endif %}
-{% if item.expected %}<p class="advice-expected">{{ translate('Expected, to check by uploading the new file:') }} true peak {{ '%.2f'|format(item.expected.true_peak_dbtp) }} dBTP{% if item.expected.integrated_lufs is not none %} · {{ '%.1f'|format(item.expected.integrated_lufs) }} LUFS{% endif %}</p>{% endif %}
-{% if item.causes %}<p class="advice-causes">{{ translate('Possible causes:') }} {% for cause in item.causes %}{{ tx(cause) }}{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
-{% for warning in item.contraindications %}<p class="advice-contra">{{ tx(warning) }}</p>{% endfor %}
-</li>{% endfor %}
-</ol>
-{% else %}<p class="sub">{{ translate_format('Nothing to fix for the {profile} reference.', {'profile': translate(profile.name)}) }}</p>{% endif %}
-</div>
 <h4>{{ translate('Detailed measurements') }}</h4>
 <p class="sub">{{ translate_format('Measured on the whole file · {rate} kHz · {channels}', {'rate': (m.sample_rate / 1000)|round(1), 'channels': translate('stereo') if m.channels == 2 else translate('mono') if m.channels == 1 else m.channels ~ ' ' ~ translate('channels')}) }}</p>
 {% set level = m.loudness %}{% set stereo = m.stereo %}{% set dc = m.channels_detail|map(attribute='dc_offset_dbfs')|max %}
@@ -95,11 +96,19 @@
 {#- The state of a version (SIP-0104 phase 7): requirements of the file kept
     apart from the platforms' reference and from the author's profile. The
     LLM may explain it in plain words (phase 8); it never adds a number. -#}
-{% macro validation_panel(media) %}{% set v = media.get('validation') %}{% if v %}
+{% macro validation_panel(media, primary) %}{% set v = media.get('validation') %}{% if v %}
 {% set chip = {'ready': 'state-accepted' if v.validated else 'state-pending', 'notes': 'state-running', 'fix': 'state-needs_correction', 'issue': 'state-failed'}[v.state] %}
 <section class="validation-panel" data-validation="{{ v.state }}" aria-labelledby="validation-{{ media.id }}">
 <div class="studio-row"><h4 id="validation-{{ media.id }}">{{ translate('Check before publishing') }} · v{{ media.version }}</h4><span class="state {{ chip }}">{{ translate(v.label) }}</span></div>
 <p class="sub">{{ translate('Advisory only. You can still deliver this version.') }}</p>
+{% if primary or v.state == 'issue' %}
+<div class="advice-primary" data-primary-action>
+<h4>{{ translate('Fix this first') }}</h4>
+{% if primary %}{{ advice_item(primary, true) }}
+{% else %}<ol><li>{{ translate('Check the failed file requirements below and correct the source project.') }}</li>
+<li>{{ translate('Upload the new version and run the check again.') }}</li></ol>{% endif %}
+</div>
+{% endif %}
 <dl class="validation-levels">
 {% for level, title in [('mandatory', 'File requirements'), ('platform', 'Platform reference'), ('artistic', 'Your profile')] %}
 <div><dt>{{ translate(title) }}</dt><dd><ul>{% for check in v.levels[level] %}<li data-ok="{{ 'unknown' if check.ok is none else ('yes' if check.ok else 'no') }}"><svg aria-hidden="true"><use href="/static/icons.svg#{{ 'check' if check.ok else 'close' if check.ok is not none else 'more' }}"></use></svg><span>{% if check.key == 'profile' %}{{ translate_format(check.label, {'profile': translate(check.params.profile)}) }}{% else %}{{ translate_format(check.label, check.params) }}{% endif %}</span><span class="sr-only">: {{ translate('not measured') if check.ok is none else translate('yes') if check.ok else translate('no') }}</span></li>{% endfor %}</ul></dd></div>
@@ -390,7 +399,10 @@
 {% for media in versions %}
 <div id="technical-{{ media.id }}" data-technical-version="{{ media.id }}" {{ 'hidden' if media != initial }}>
   {% set media_loudness = media.get('loudness') %}
-    {{ validation_panel(media) }}
+    {# Advice is ordered by severity. Never promote an observation to a correction. #}
+    {% set first = media.advice|first %}
+    {% set primary = first if first and first.severity in ('relevant', 'recommended') else none %}
+    {{ validation_panel(media, primary) }}
     <div class="studio-graphs">
     {{ spectrum_panel(media, studio.original, "master") if media == studio.mastered else spectrum_panel(media, studio.mastered, "original") }}
       {#- La misura dice quanto, la forma d'onda dove (SIP-0079). I riferimenti
@@ -405,7 +417,7 @@
       </section>
       {% endif %}
     </div>
-    {{ technical_metrics(media, media_loudness) }}
+    {{ technical_metrics(media, media_loudness, primary) }}
     {% if not media_loudness and info.get('loudness_profile') %}
     {% set measuring = info.jobs|selectattr('kind', 'equalto', 'loudness')|selectattr('state', 'in', ['queued','running','cancel_requested'])|list %}
     {% if measuring %}
