@@ -302,7 +302,7 @@ def test_page_shows_what_to_do_first_against_the_chosen_reference(
     panel = page.split("data-validation=", 1)[1]
     assert panel.count("data-primary-action") == 1
     assert (
-        panel.index("Correggi prima questo problema")
+        panel.index("Cosa fare")
         < panel.index("Amplification -1.9 dB")
         < panel.index("Carica la nuova versione e ripeti la verifica.")
         < panel.index("validation-levels")
@@ -321,8 +321,18 @@ def test_page_shows_what_to_do_first_against_the_chosen_reference(
     assert "Riparti da consigli-premaster.wav" in block
 
 
-def test_observation_is_not_a_required_action(logged_client, db_session, page_master):
+@pytest.mark.parametrize(
+    "level, verdict, action",
+    [
+        (-15.0, "Validato", "Nessuna correzione necessaria"),
+        (-15.05, "Da correggere", "Regola il volume"),
+    ],
+)
+def test_observation_is_not_a_required_action(
+    logged_client, db_session, page_master, level, verdict, action
+):
     master = db_session.query(TrackMedia).filter_by(track_id=page_master.id).one()
+    loudness.analysis_for(db_session, master).integrated_lufs = level
     row = master_metrics.analysis_for(db_session, master)
     row.metrics = {
         **row.metrics,
@@ -334,7 +344,13 @@ def test_observation_is_not_a_required_action(logged_client, db_session, page_ma
     db_session.commit()
     page = logged_client.get(f"/brani/{page_master.id}").text
     assert 'data-advice="balance"' in page
-    assert "data-primary-action" not in page
+    panel = page.split("validation-panel", 1)[1].split("</section>", 1)[0]
+    assert f">{verdict}</span>" in panel
+    assert "Advisory only" not in panel and "Esito consultivo" in panel
+    assert (
+        panel.index("Cosa fare") < panel.index(action) < panel.index("validation-levels")
+    )
+    assert ("data-primary-action" in panel) == (level < -15.0)
 
 
 def test_saving_the_profile(logged_client, db_session, page_master):
