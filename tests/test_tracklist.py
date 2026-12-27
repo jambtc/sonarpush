@@ -213,7 +213,11 @@ def test_summary_line_keeps_the_filter_links(logged_client, db_session):
     page = logged_client.get("/").text
 
     assert 'href="/?vista=aperti">1 aperto</a>' in page
-    assert 'href="/?vista=aperti&amp;stato=ready">0 pronti per la consegna</a>' in page
+    assert (
+        'href="/?vista=aperti&amp;stato=ready">'
+        "0 brani con pacchetto pronto per la consegna</a>"
+        in page
+    )
     assert "<h1>Brani</h1>" in page
     assert "Studio musicale" not in page and "I tuoi brani" not in page
     assert page.index('id="homepage"') < page.index('id="new-track"')
@@ -308,7 +312,7 @@ def test_homepage_summary_counts_open_ready_and_active_jobs(logged_client, db_se
 
     page = logged_client.get("/")
     assert ">1 aperto</a>" in page.text
-    assert ">1 pronto per la consegna</a>" in page.text
+    assert ">1 brano con pacchetto pronto per la consegna</a>" in page.text
     # Un solo job attivo: il conteggio sommava anche i PublishJob, rimossi con
     # la chiusura di SIP-0009.
     assert "<span>Lavorazioni in corso: 1</span>" in page.text
@@ -649,9 +653,18 @@ def test_search_by_title_artist_and_identifier(logged_client, db_session):
 def test_status_filter_matches_release_state(logged_client, db_session):
     track = make_track(db_session, "In consegna")
     link_release(db_session, track, state="ready")
+    link_release(db_session, track, state="ready")
+    link_release(db_session, make_track(db_session, "Secondo"), state="ready")
+    make_track(db_session, "Senza pacchetto")
 
     matches = logged_client.get("/?stato=ready")
     assert "In consegna" in matches.text
+    assert "Secondo" in matches.text and "Senza pacchetto" not in matches.text
+    assert ">2 brani con pacchetto pronto per la consegna</a>" in matches.text
+    assert (
+        'value="ready" selected>Pacchetto pronto per la consegna</option>'
+        in matches.text
+    )
 
     no_match = logged_client.get("/?stato=published")
     assert "In consegna" not in no_match.text
