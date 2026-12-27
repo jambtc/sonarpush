@@ -1042,7 +1042,6 @@
     <span class="check-req">{{ translate(row.requirement) }}</span>
     {% if row.missing %}<span class="check-note">{{ translate('Missing:') }} {% for item in row.missing %}{% if item.title %}{{ item.title }} — {% endif %}{{ translate(item.item) }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
     {% if row.verdict %}<span class="check-note">{% if row.key == 'master_check' %}{{ master_summary() }}{% else %}{{ translate(row.verdict) }}{% endif %}</span>{% endif %}
-    {% if row.key == 'codes' and row.state != 'ready' %}<span class="check-note">{{ translate('UPC') }}: {{ translate('present') if row.has_upc else translate('not yet') }} · ISRC: {{ translate('present') if row.has_isrc else translate('not yet') }}</span>{% endif %}
   </div>
   <span class="state {{ state[0] }}">{{ state[1] }}</span>
   {% if row.state != 'ready' %}{% if row.key == 'release' %}<button type="button" class="button button-ghost" data-edit-release="{{ r.id }}">{{ translate(row.action) }}</button>{% else %}<button type="button" class="button button-ghost" data-goto-tab="{{ row.target }}">{{ translate(row.action) }}</button>{% endif %}{% else %}<span class="check-action-gap" aria-hidden="true"></span>{% endif %}
@@ -1134,6 +1133,7 @@
 </section><section id="identificativi" class="panel dossier-panel" role="tabpanel"><article>
 {% macro publication_field(row) %}
 <label>{{ row.label }}
+  {% if row.kind == 'upc' %}<small>{{ translate('Enter the UPC/EAN code after distribution.') }}</small>{% endif %}
   <input id="code-{{ row.kind }}" data-code="{{ row.kind }}"
     {% if row.kind == 'spotify_track' %}name="spotify_url"{% endif %}
     value="{{ row.value or (spotify_url if row.kind == 'spotify_track' and track.spotify_ref_type == 'track' else '') }}"
