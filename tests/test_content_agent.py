@@ -149,6 +149,7 @@ def test_templates_produce_the_requested_variants():
 
     assert len(ideas) == 3
     assert all(idea.hook and idea.caption for idea in ideas)
+    assert all("tutte le piattaforme" not in idea.caption for idea in ideas)
 
 
 def test_templates_include_the_smartlink():

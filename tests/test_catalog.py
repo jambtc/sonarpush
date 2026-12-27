@@ -33,6 +33,7 @@ from app.services import cover_adapt, loudness, store_links
 from app.services import distribution as d
 from app.services import generation as g
 from app.services import track_archive as archive
+from app.services.derivative_origin import local_time
 from tests.conftest import _csrf_from
 
 
@@ -1140,7 +1141,7 @@ def test_consent_required_for_delete(logged_client, prepared):
 def test_manual_delivery_and_published_are_distinct(
     logged_client, prepared, db_session, user
 ):
-    release, _, _ = prepared
+    release, master, _ = prepared
     h = headers(logged_client)
     assert (
         logged_client.post(
@@ -1189,6 +1190,9 @@ def test_manual_delivery_and_published_are_distinct(
         == 409
     )
     assert release.state == "submitted"
+    page = logged_client.get(f"/brani/{master.track_id}").text
+    expected = f"{data['reference']} · {local_time(data['submitted_at'])}"
+    assert expected in html.unescape(page)
     assert (
         logged_client.post(
             f"/api/catalog/releases/{release.id}/state",
@@ -1274,7 +1278,11 @@ def test_approved_package_marks_delivery_ready(logged_client, prepared, db_sessi
     db_session.commit()
 
     after = logged_client.get(f"/brani/{master.track_id}").text
-    assert f'aria-label="Scarica ZIP del pacchetto #{package.id}"' in after
+    assert f'aria-label="Scarica ZIP del pacchetto versione {package.version}"' in after
+    assert f'#{release.id} {release.title}' not in after
+    assert "Pacchetto #" not in after
+    assert "Manifest tecnico" not in after
+    assert '<pre class="manifest">' not in after
     assert f'data-package="{package.id}"' in after
     assert "Consegna: pronta · Dati e file: completi" in after
     assert 'tab-state-ready">Pronto' in after

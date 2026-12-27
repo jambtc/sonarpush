@@ -220,8 +220,8 @@
 {% set groups = [
   (translate('Identity'), [('dati','Brano','Brano','grid'), ('diritti','Diritti','Diritti','pen'), ('documentazione','Documenti','Documenti','list')]),
   (translate('Production'), [('file','Audio','Audio','music'), ('foto','Immagini e copertina','Immagini','image'), ('video','Video','Video','video'), ('materiali',translate('Materials'),translate('Materials'),'layers')]),
-  (translate('Distribution'), [('release','Distribuzione','Distrib.','package'), ('identificativi','Pubblicazione','Pubblicazione','link')]),
-  (translate('Promotion'), [('promozione','Promozione','Promo','spark'), ('concludi','Concludi','Concludi','check')])
+  (translate('Distribution'), [('release','Distribuzione',translate('Distribution'),'package'), ('identificativi','Pubblicazione','Pubblicazione','link')]),
+  (translate('Promotion'), [('promozione','Promozione',translate('Promotion'),'spark'), ('concludi','Concludi','Concludi','check')])
 ] %}
 {% macro section_picker() %}
 <button type="button" class="section-picker" data-open-sections aria-haspopup="dialog" aria-controls="section-list">{{ translate('All sections') }}</button>
@@ -621,7 +621,7 @@
 <section class="mp3-export" data-mp3-export>
 <p class="sub">Copia leggera del master attivo per ascolto e condivisione, con tag e copertina incorporata quando disponibile. Non sostituisce il file consegnato al distributore. Scade dopo {{ mp3.ttl_hours }} ore e si può rigenerare.</p>
 <div class="mp3-tag-controls">
-<label>Album / playlist<select data-mp3-album><option value="">Nessun album</option>{% for r in info.releases %}<option value="release:{{ r.id }}" {{ 'selected' if r.id == mp3.tags.release_id }}>Release · {{ r.title or 'Release #' ~ r.id }}</option>{% endfor %}{% for collection in info.collections if track.id in collection.track_ids %}<option value="collection:{{ collection.id }}" {{ 'selected' if collection.id == mp3.tags.collection_id }}>Playlist · {{ collection.title }}</option>{% endfor %}</select></label>
+<label>Album / playlist<select data-mp3-album><option value="">Nessun album</option>{% for r in info.releases %}<option value="release:{{ r.id }}" {{ 'selected' if r.id == mp3.tags.release_id }}>Release · {{ r.title or translate('Untitled release') }}</option>{% endfor %}{% for collection in info.collections if track.id in collection.track_ids %}<option value="collection:{{ collection.id }}" {{ 'selected' if collection.id == mp3.tags.collection_id }}>Playlist · {{ collection.title }}</option>{% endfor %}</select></label>
 <label>Numero traccia<input type="number" min="1" max="999" step="1" value="{{ mp3.tags.track.split('/')[0] if mp3.tags.track else '' }}" data-mp3-track-number></label>
 <label>Anno<input type="number" min="1000" max="9999" step="1" value="{{ mp3.tags.year }}" data-mp3-year></label>
 </div>
@@ -722,7 +722,7 @@
 {% endif %}
 </div>
 </section>
-{% for asset in legacy_sources %}{% if asset.storage_path %}<p>Upload legacy #{{ asset.id }}: conserva scadenza originale. <button type="button" class="ghost" data-transfer="{{ asset.id }}">Trasferisci nell'archivio persistente</button></p>{% endif %}{% endfor %}
+{% for asset in legacy_sources %}{% if asset.storage_path %}<p>Upload legacy {{ loop.index }}: conserva scadenza originale. <button type="button" class="ghost" data-transfer="{{ asset.id }}">Trasferisci nell'archivio persistente</button></p>{% endif %}{% endfor %}
 <div class="dossier-advance">{{ advance('release', translate('Distribution')) }}</div>
 </section>
 {% include '_cover_studio.html' %}
@@ -1000,10 +1000,10 @@
 <section class="panel-section phase-card" data-section-of="release-phases" id="release-data" role="tabpanel">
 <h3>Dati della release</h3>
 <div class="release-summary"><strong>{{ track.title }} · {{ catalog.artist or 'Artista da indicare' }}</strong>{{ advance('dati', 'Modifica in Brano') }}</div>
-<label>Release attiva<select id="existing-release"><option value="">Seleziona una release</option>{% for r in info.releases %}<option value="{{ r.id }}" {{ 'selected' if r.id == active_release_id }}>#{{ r.id }} {{ r.title }}</option>{% endfor %}</select></label>
-<form id="release-form" class="catalog-grid" data-single-track-id="{{ track.id }}" data-active-release-id="{{ active_release_id or '' }}"><input name="release_id" type="hidden"><label>Titolo release<input name="title" value="{{ track.title }}" required maxlength="255"></label><label>Tipo<select name="kind"><option value="single">Singolo</option><option value="ep">EP</option><option value="album">Album</option></select></label>
+<label>Release attiva<select id="existing-release"><option value="">Seleziona una release</option>{% for r in info.releases %}<option value="{{ r.id }}" {{ 'selected' if r.id == active_release_id }}>{{ r.title }} · {{ loop.index }}/{{ loop.length }}</option>{% endfor %}</select></label>
+<form id="release-form" class="catalog-grid" data-worldwide="{{ translate('Worldwide') }}" data-saved-cover="{{ translate('Saved cover') }}" data-single-track-id="{{ track.id }}" data-active-release-id="{{ active_release_id or '' }}"><input name="release_id" type="hidden"><label>Titolo release<input name="title" value="{{ track.title }}" required maxlength="255"></label><label>Tipo<select name="kind"><option value="single">Singolo</option><option value="ep">EP</option><option value="album">Album</option></select></label>
 
-{% for key,label,val in [('artist','Artista principale',catalog.artist),('language','Lingua',catalog.language),('genre','Genere',''),('label','Etichetta',catalog.label),('stores','Store (separati da virgola)','Spotify'),('territories','Territori','Worldwide')] %}<label>{{ label }}<input name="{{ key }}" value="{{ val }}"></label>{% endfor %}
+{% for key,label,val in [('artist','Artista principale',catalog.artist),('language','Lingua',catalog.language),('genre',translate('Release genre'),''),('label','Etichetta',catalog.label),('stores','Store (separati da virgola)','Spotify'),('territories','Territori',translate('Worldwide'))] %}<label>{{ label }}<input name="{{ key }}" value="{{ val }}"></label>{% endfor %}
 <label>Data prevista<input type="date" name="planned_date"></label><label>Copertina release<select name="cover_media_id"><option value="">Da scegliere</option>{% for media in info.media if media.role == 'cover' and media.available %}<option value="{{ media.id }}" {{ 'selected' if media.selected_cover }}>{{ media.filename }} · v{{ media.version }}</option>{% endfor %}</select></label>
 <label class="catalog-wide">Note piano DistroKid<input name="account_notes"></label>
 <fieldset class="catalog-wide conditional-fields" data-track-declarations><legend>Dichiarazioni per {{ track.title }}</legend>
@@ -1017,7 +1017,7 @@
 <fieldset class="catalog-wide release-track-list" data-release-track-list><legend>Brani e ordine</legend><div id="release-members">{% for t in all_tracks %}<div class="release-member" data-track-id="{{ t.id }}"><label><input type="checkbox" data-member-selected {{ 'checked' if t.id == track.id }}> {{ t.title }}</label><label>Disco<input type="number" min="1" max="99" value="1" data-member-disc aria-label="Disco di {{ t.title }}"></label><label>Posizione<input type="number" min="1" max="999" value="{{ loop.index }}" data-member-position aria-label="Posizione di {{ t.title }}"></label></div>{% endfor %}</div></fieldset>
 <div class="catalog-wide release-actions"><button type="button" id="reset-release" class="ghost">Nuova release</button><button data-release-submit>Prepara singolo</button></div>
 </form>
-{% if legacy_albums %}<details><summary>Album Spotify legacy da verificare</summary><p>Riferimenti raggruppati per ID album. Titolo album e ordine non dedotti: crea o completa la release, poi conferma il codice.</p>{% for candidate in legacy_albums %}<p>Album {{ candidate.spotify_album }}: {% for t in candidate.tracks %}#{{ t.id }} {{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endfor %}</details>{% endif %}
+{% if legacy_albums %}<details><summary>Album Spotify legacy da verificare</summary><p>Riferimenti raggruppati per ID album. Titolo album e ordine non dedotti: crea o completa la release, poi conferma il codice.</p>{% for candidate in legacy_albums %}<p>Album {{ candidate.spotify_album }}: {% for t in candidate.tracks %}{{ t.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endfor %}</details>{% endif %}
 
 </section>
 
@@ -1057,7 +1057,7 @@
 
 {% for p in packages %}
 <article class="release-card">
-<h4>Pacchetto #{{ p.id }} · versione {{ p.version }}</h4>
+<h4>{{ translate_format('Package version {version}', {'version': p.version}) }}</h4>
 <p>{{ p.manifest.release.title }} · {{ p.manifest.release.data.artist }} · {{ p.manifest.release.data.genre }}</p>
 <p>Store: {{ p.manifest.release.data.stores|join(', ') }} · Data prevista: {{ p.manifest.release.data.planned_date or 'da definire' }}</p>
 {% for t in p.manifest.tracks %}<p>Disco {{ t.disc }}, traccia {{ t.position }}: {{ t.title }} · {{ t.catalog.artist }} · {{ t.catalog.version }}</p><ul>{% for c in t.catalog.credits %}<li>{{ c.name }} · {{ translate(c.role|capitalize) }}{% if c.share is not none %} · {{ c.share }}%{% endif %}</li>{% endfor %}</ul>{% endfor %}
@@ -1068,7 +1068,6 @@
 {% endfor %}
 </ul>
 {% for missing in p.manifest.missing_materials %}<p class="error">{{ missing }}</p>{% endfor %}
-<details><summary>Manifest tecnico e impronte file</summary><pre class="manifest">{{ p.manifest|tojson(indent=2) }}</pre></details>
 {% if not p.approved_at %}
 <div class="release-actions">
   <span>Verifica i crediti, l’ordine dei brani e i file prima di approvare.</span>
@@ -1076,8 +1075,8 @@
 </div>
 {% else %}
 <div class="release-actions release-download">
-  <strong>ZIP approvato · Pacchetto #{{ p.id }}</strong>
-  <a href="/api/catalog/packages/{{ p.id }}/download" download title="Scarica ZIP" aria-label="Scarica ZIP del pacchetto #{{ p.id }}">{{ download_audio_icon() }}</a>
+  <strong>ZIP approvato · {{ translate_format('Package version {version}', {'version': p.version}) }}</strong>
+  <a href="/api/catalog/packages/{{ p.id }}/download" download title="Scarica ZIP" aria-label="{{ translate_format('Download package version {version} as ZIP', {'version': p.version}) }}">{{ download_audio_icon() }}</a>
 </div>
 <p class="sub">Carica audio e copertina dalla cartella delivery sul distributore. Il Canvas in extras va caricato separatamente su Spotify for Artists.</p>
 {% endif %}
@@ -1090,9 +1089,9 @@
 
 {% for p in packages if p.approved_at %}
 <article class="release-card">
-<h4>Pacchetto #{{ p.id }}</h4>
+<h4>{{ translate_format('Package version {version}', {'version': p.version}) }}</h4>
 {% if p.receipt %}
-<p>Consegna registrata · {{ p.receipt.reference }} · {{ p.receipt.submitted_at }}</p>
+<p>Consegna registrata · {{ p.receipt.reference }} · {{ p.receipt.submitted_at|local_time }}</p>
 {{ advance("release-state", "Aggiorna lo stato") }}
 {% else %}
 <p class="sub">Conferma solo dopo il caricamento sul distributore.</p>

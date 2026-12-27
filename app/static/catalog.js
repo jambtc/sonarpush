@@ -2095,6 +2095,7 @@
       previously_released: declaration(fields.previously_released),
       original_release_date: fields.original_release_date || null,
     };
+    if (fields.territories === releaseForm.dataset.worldwide) data.territories = 'Worldwide';
     const saved = await api(`/api/catalog/releases${fields.release_id ? '/' + fields.release_id : ''}`, { title: fields.title, kind: fields.kind, data, tracks, declarations: trackDeclarations }, fields.release_id ? 'PUT' : 'POST');
     location.assign(`/brani/${track}?release_id=${saved.id}#release`);
   });
@@ -2102,8 +2103,9 @@
     const snapshot = await api(`/api/catalog/releases/${id}`, undefined, 'GET');
     const r = snapshot.release; releaseExtra = r.data;
     const fields = { ...r.data, release_id: id, title: r.title, kind: r.kind, stores: r.data.stores.join(', ') };
+    if (fields.territories === 'Worldwide') fields.territories = releaseForm.dataset.worldwide;
     const cover = releaseForm.elements.cover_media_id;
-    if (r.data.cover_media_id && ![...cover.options].some(o => Number(o.value) === r.data.cover_media_id)) cover.add(new Option(`Copertina #${r.data.cover_media_id}`, r.data.cover_media_id));
+    if (r.data.cover_media_id && ![...cover.options].some(o => Number(o.value) === r.data.cover_media_id)) cover.add(new Option(releaseForm.dataset.savedCover, r.data.cover_media_id));
     Object.entries(fields).forEach(([k, v]) => { if (releaseForm.elements[k]) releaseForm.elements[k].value = v ?? ''; });
     const selected = new Map(snapshot.tracks.map(item => [item.id, item]));
     releaseMembers.forEach(row => {

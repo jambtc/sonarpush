@@ -13,12 +13,12 @@ const edit = new AsyncFunction('id', 'reveal', 'api', 'releaseForm', 'releaseMem
 
 describe('release edit', () => {
   it.each([true, false])('hydrates fields and opens data only for user edit: %s', async reveal => {
-    document.body.innerHTML = '<form><input name="release_id"><input name="title"><input name="kind"><input name="stores"><input name="genre"><select name="cover_media_id"><option value=""></option></select></form>'
+    document.body.innerHTML = '<form data-worldwide="Tutto il mondo"><input name="territories"><input name="release_id"><input name="title"><input name="kind"><input name="stores"><input name="genre"><select name="cover_media_id"><option value=""></option></select></form>'
     const form = document.querySelector('form')
     form.scrollIntoView = vi.fn()
     const activate = vi.fn()
     const api = vi.fn().mockResolvedValue({ release: { title: 'Singolo', kind: 'single',
-      data: { stores: ['Spotify'], genre: 'Jazz', cover_media_id: null } }, tracks: [] })
+      data: { stores: ['Spotify'], genre: 'Jazz', territories: 'Worldwide', cover_media_id: null } }, tracks: [] })
     if (reveal) {
       const button = document.createElement('button')
       button.dataset.editRelease = '8'
@@ -36,6 +36,7 @@ describe('release edit', () => {
     }
     expect(form.elements.title.value).toBe('Singolo')
     expect(form.elements.genre.value).toBe('Jazz')
+    expect(form.elements.territories.value).toBe('Tutto il mondo')
     expect(form.elements.release_id.value).toBe('8')
     if (reveal) {
       expect(activate).toHaveBeenCalledWith('release-data')
