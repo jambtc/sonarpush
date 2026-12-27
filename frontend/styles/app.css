@@ -1304,7 +1304,7 @@ a.row-next:hover { color: var(--brand); }
 /* The state of a version (SIP-0104 phase 7): three levels side by side. */
 .validation-panel { margin: 0 0 16px; }
 .validation-panel h4 { margin: 0; }
-.validation-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 20px; margin: 12px 0 8px; }
+.validation-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px 20px; margin: 12px 0 8px; }
 .validation-levels dt { font-size: 13px; color: #b4bdce; margin-bottom: 4px; }
 .validation-levels dd { margin: 0; }
 .validation-levels ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }

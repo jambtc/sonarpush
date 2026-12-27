@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ translate('Page not found') }} · sonarpush</title>
+  {% for href in vite_entry('frontend/main.js').css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+</head>
+<body class="login-page">
+  <main class="empty-stage">
+    <p class="eyebrow">sonarpush · 404</p>
+    <h1>{{ translate('Page not found') }}</h1>
+    <p>{{ translate('Check the address or return to the home page.') }}</p>
+    <a class="button" href="/">{{ translate('Back to home') }}</a>
+  </main>
+</body>
+</html>

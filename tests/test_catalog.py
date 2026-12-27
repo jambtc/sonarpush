@@ -625,6 +625,10 @@ def test_dossier_compares_original_and_master_automatically(
     assert f'data-technical-version="{derived.id}" hidden' not in body
     assert f'data-technical-version="{master.id}" hidden' in body
     assert f'aria-controls="technical-{derived.id}" checked' in body
+    header = body.split('id="media-form"', 1)[1].split("</form>", 1)[0]
+    assert "<strong>derivato.wav</strong>" in header
+    assert f"Master attivo · v{derived.version}" in header
+    assert "Duration" not in header and "Active master awaiting confirmation" not in body
     assert "data-spectrum-compare" not in body
     for current, peer in ((master, derived), (derived, master)):
         assert (
@@ -639,6 +643,32 @@ def test_dossier_compares_original_and_master_automatically(
     assert f'aria-controls="technical-{master.id}" checked' in body
     assert f'data-technical-version="{derived.id}" hidden' in body
     assert f"Master definitivo · v{derived.version}" not in body
+    header = body.split('id="media-form"', 1)[1].split("</form>", 1)[0]
+    assert f"<strong>{master.original_filename}</strong>" in header
+    assert f"Master attivo · v{master.version}" in header
+
+
+def test_browser_not_found_keeps_api_and_asset_errors_machine_readable(client):
+    headers = {"Accept": "text/html"}
+    response = client.get("/missing/%3Cscript%3E", headers=headers)
+    assert response.status_code == 404
+    assert "Pagina non trovata" in response.text
+    assert 'href="/"' in response.text
+    assert "<script" not in response.text
+    fetch = client.get("/missing", headers={**headers, "Sec-Fetch-Mode": "cors"})
+    assert fetch.status_code == 404 and fetch.json()["detail"]
+    for url in ("/api/missing", "/static/missing.js"):
+        response = client.get(url, headers=headers)
+        assert response.status_code == 404
+        assert response.json()["detail"]
+    assert client.get("/missing", headers={"Accept": "application/json"}).json()
+
+
+def test_missing_track_page_does_not_expose_details(logged_client):
+    response = logged_client.get("/brani/999999", headers={"Accept": "text/html"})
+    assert response.status_code == 404
+    assert "Pagina non trovata" in response.text
+    assert "999999" not in response.text
 
 
 def test_capacity_used_is_json_safe_int_not_decimal(prepared, db_session, logged_client):
