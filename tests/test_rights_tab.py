@@ -525,6 +525,10 @@ def test_codes_readiness_requires_all_four_and_selected_release(
     assert _status(logged_client, track.id)["identificativi"]["code"] == "todo"
     page = logged_client.get(f"/brani/{track.id}#concludi").text
     assert "Mancano in Codici e link: UPC/EAN." in page
+    assert "UPC" not in _panel(page, "release")
+    assert "Inserisci il codice UPC/EAN dopo la distribuzione." in _panel(
+        page, "identificativi"
+    )
     assert (
         "Mancano in Codici e link"
         not in logged_client.get(f"/brani/{track.id}?release_id={album.id}").text

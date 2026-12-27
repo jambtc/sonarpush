@@ -51,7 +51,12 @@ def test_codes_never_block_and_canvas_only_matters_for_spotify():
     rows = _by_key(delivery_checks.rows(_validation(materials=["x"]), []))
     assert rows["codes"]["state"] == "optional"
     assert rows["canvas"]["state"] == "check"
-    full = _by_key(delivery_checks.rows(_validation(upc="123", isrc="IT1"), []))
+    assert "UPC" not in rows["codes"]["name"]
+    assert (
+        _by_key(delivery_checks.rows(_validation(upc="123"), []))["codes"]["state"]
+        == "optional"
+    )
+    full = _by_key(delivery_checks.rows(_validation(isrc="IT1"), []))
     assert full["codes"]["state"] == "ready" and full["canvas"]["state"] == "ready"
     assert "canvas" not in _by_key(
         delivery_checks.rows(_validation(stores=("Deezer",)), [])

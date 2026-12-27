@@ -148,24 +148,20 @@ def rows(
 
 
 def _codes(validation: dict) -> dict:
-    """ISRC and UPC: the distributor can assign them, so they never block."""
-    release_ids = (validation.get("release") or {}).get("identifiers") or {}
+    """Only ISRC is relevant before delivery, and it remains optional."""
     tracks = validation.get("tracks") or []
-    has_upc = bool(release_ids.get("upc"))
     has_isrc = bool(tracks) and all(
         (t.get("identifiers") or {}).get("isrc") for t in tracks
     )
     return {
         "key": "codes",
-        "name": "ISRC and UPC codes",
-        "requirement": "If you already have them; otherwise the distributor assigns them",
+        "name": "ISRC",
+        "requirement": "Add the ISRC if you already have it",
         "target": "identificativi",
         "action": "Open Codes",
         "icon": "link",
-        "state": "ready" if has_upc and has_isrc else "optional",
+        "state": "ready" if has_isrc else "optional",
         "missing": [],
-        "has_upc": has_upc,
-        "has_isrc": has_isrc,
     }
 
 
