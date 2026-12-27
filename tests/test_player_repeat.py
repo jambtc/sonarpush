@@ -17,11 +17,14 @@ def collection(db_session):
     return row
 
 
-@pytest.mark.parametrize("path", ["/", "/raccolte"])
+@pytest.mark.parametrize("path", ["/", "/raccolte", "/scaricati"])
 def test_the_player_has_the_repeat_button(logged_client, collection, path):
     page = logged_client.get(path).text
     player = page.split("data-list-player", 1)[1].split("</aside>", 1)[0]
     assert "data-player-repeat" in player
+    assert 'class="ghost" data-player-toggle' in player
+    assert 'data-play="Ascolta"' in player and 'data-pause="Pausa"' in player
+    assert 'aria-label="Posizione di ascolto"' in player
     assert 'data-repeat="off"' in player
     assert 'aria-pressed="false"' in player
     for label in (

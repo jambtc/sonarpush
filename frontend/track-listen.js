@@ -1,18 +1,13 @@
 // The player on a track page: lock-screen previous and next move along the
 // track list, on the same audio element so playback goes on with the screen off.
 import { offlineSource } from './offline.js'
-import { RESTART_AFTER } from './track-rows.js'
+import { clock, RESTART_AFTER } from './track-rows.js'
 
 function readQueue(audio) {
   try {
     const queue = JSON.parse(audio.dataset.listenQueue || '[]')
     return Array.isArray(queue) ? queue.filter((track) => track?.audio_url) : []
   } catch { return [] }
-}
-
-function clock(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return '–:––'
-  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 }
 
 function bindControls(audio, current) {

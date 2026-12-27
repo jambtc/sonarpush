@@ -45,6 +45,42 @@ beforeEach(() => {
 })
 afterEach(() => { api?.destroy(); vi.restoreAllMocks() })
 
+it('uses the queue audio for play, pause and seeking across tracks', () => {
+  const root = page()
+  const audio = root.querySelector('audio')
+  audio.controls = true
+  audio.insertAdjacentHTML('afterend', `<button data-player-toggle data-play="Play" data-pause="Pause"><svg><use/></svg></button>
+    <input type="range" data-player-seek><span data-player-time></span><input type="range" data-player-volume>`)
+  api = initTrackRows(root)
+  const toggle = root.querySelector('[data-player-toggle]')
+  const seek = root.querySelector('[data-player-seek]')
+  root.querySelector('[data-row-play]').click()
+  expect(audio.controls).toBe(false)
+  expect(toggle.getAttribute('aria-label')).toBe('Pause')
+  expect(toggle.querySelector('use').getAttribute('href')).toBe('/static/icons.svg#pause')
+  toggle.click()
+  expect(audio.paused).toBe(true)
+  expect(toggle.getAttribute('aria-label')).toBe('Play')
+  toggle.click()
+  expect(audio.paused).toBe(false)
+  const volume = root.querySelector('[data-player-volume]')
+  volume.max = '1'
+  volume.step = '0.01'
+  volume.value = '0.5'
+  volume.dispatchEvent(new Event('input'))
+  expect(audio.volume).toBe(0.5)
+  expect(seek.disabled).toBe(true)
+  Object.defineProperty(audio, 'duration', { value: 125, configurable: true })
+  audio.dispatchEvent(new Event('loadedmetadata'))
+  seek.value = '64'
+  seek.dispatchEvent(new Event('input'))
+  expect(audio.currentTime).toBe(64)
+  expect(seek.getAttribute('aria-valuetext')).toBe('1:04 / 2:05')
+  root.querySelector('[data-player-next]').click()
+  expect(audio.getAttribute('src')).toBe('/c.wav')
+  expect(toggle.getAttribute('aria-label')).toBe('Pause')
+})
+
 describe('playlist from the bottom sheet (SIP-0088)', () => {
   function ask(tracks) {
     const request = new CustomEvent('sonarpush:play-queue', { cancelable: true, detail: { tracks } })

@@ -1679,7 +1679,13 @@ a.row-next:hover { color: var(--brand); }
   #file .studio-source button { flex-grow: 1; }
   #file .eq-presets { display: grid; grid-template-columns: minmax(0,1fr); }
 }
-.queue-controls { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px 44px; align-items: center; gap: 6px; min-width: 0; }
+.queue-controls { display: grid; grid-template-columns: repeat(4, 44px) minmax(0, 1fr) 72px; align-items: center; gap: 6px; min-width: 0; }
+.queue-controls input { min-width: 0; width: 100%; margin: 0; accent-color: #a59cff; }
+.queue-volume, .queue-timeline { display: grid; min-width: 0; text-align: center; font-size: .75rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 840px) {
+  .queue-controls { grid-template-columns: repeat(4, 44px) minmax(0, 1fr); }
+  .queue-timeline { grid-row: 2; grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+}
 .queue-controls [data-player-repeat] { color: var(--muted); }
 .queue-controls [data-player-repeat][aria-pressed="true"] { color: var(--brand); background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .queue-controls .ghost { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; }

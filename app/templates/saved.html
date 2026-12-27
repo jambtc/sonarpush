@@ -28,12 +28,7 @@
     <section class="empty-stage" data-saved-empty hidden><h2>{{ translate('No tracks saved yet') }}</h2><p>{{ translate('Use the arrow next to a track to save it on this phone.') }}</p></section>
     <ol class="track-rows saved-rows" data-track-rows aria-label="{{ translate('Downloads') }}"></ol>
     <aside class="collection-player list-player" data-list-player hidden aria-label="{{ translate('Player') }}"><span class="list-player-now"><small>{{ translate('Now playing') }}</small><strong data-list-player-title></strong><span data-list-player-artist></span></span>
-      <div class="queue-controls">
-        <button type="button" class="ghost" data-player-previous aria-label="Brano precedente" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
-        <audio controls preload="none" data-list-player-audio></audio>
-        <button type="button" class="ghost" data-player-next aria-label="Brano successivo" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
-        {% include "_repeat_button.html" %}
-      </div>
+      {% include "_queue_controls.html" %}
       <small data-player-warning hidden>Riproduzione interrotta. Premi Play per riprendere.</small>
     </aside>
   </main>

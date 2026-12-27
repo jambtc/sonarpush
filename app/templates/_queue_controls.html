@@ -1,0 +1,12 @@
+<div class="queue-controls">
+  <button type="button" class="ghost" data-player-previous aria-label="{{ translate('Previous track') }}" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-back"></use></svg></button>
+  <audio {% if collection_player|default(false) %}id="collection-audio" preload="metadata"{% else %}preload="none"{% endif %} data-list-player-audio controls></audio>
+  <button type="button" class="ghost" data-player-toggle data-play="{{ translate('Play') }}" data-pause="{{ translate('Pause') }}" aria-label="{{ translate('Play') }}"><svg aria-hidden="true"><use href="/static/icons.svg#play"></use></svg></button>
+  <button type="button" class="ghost" data-player-next aria-label="{{ translate('Next track') }}" disabled><svg aria-hidden="true"><use href="/static/icons.svg#skip-forward"></use></svg></button>
+  {% include "_repeat_button.html" %}
+  <div class="queue-timeline" aria-live="off">
+    <input type="range" min="0" step="0.1" value="0" data-player-seek disabled aria-label="{{ translate('Playback position') }}">
+    <span data-player-time></span>
+  </div>
+  <label class="queue-volume"><input type="range" min="0" max="1" step="0.01" value="1" data-player-volume>{{ translate('Volume') }}</label>
+</div>
