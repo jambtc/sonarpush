@@ -38,14 +38,22 @@ def _check(key: str, ok: bool | None, label: str, **params: Any) -> dict:
     return {"key": key, "ok": ok, "label": label, "params": params}
 
 
+def delivery_format_ok(lossless: dict) -> bool | None:
+    """The studio delivery standard is stricter than streaming eligibility."""
+    if lossless.get("status") == "non_eleggibile":
+        return False
+    rate, bits = lossless.get("sample_rate"), lossless.get("bit_depth")
+    if lossless.get("status") != "eleggibile" or not rate or not bits:
+        return None
+    return rate == 48000 and bits == 24
+
+
 def _mandatory(media: dict, metrics: dict | None, measure: dict | None) -> list[dict]:
-    lossless = media.get("lossless") or {}
-    status = lossless.get("status")
     checks = [
         _check(
             "format",
-            None if status in (None, "da_verificare") else status == "eleggibile",
-            "Lossless format, at least 16 bit and 44.1 kHz",
+            delivery_format_ok(media.get("lossless") or {}),
+            "Delivery standard: 48 kHz/24 bit",
         )
     ]
     if metrics:
@@ -80,8 +88,9 @@ def _platform(metrics: dict | None, measure: dict | None) -> list[dict]:
         _check(
             "platform_loudness",
             None if integrated is None else abs(integrated - target) <= tolerance,
-            "Loudness near {target} LUFS",
-            target=f"{target:.0f}",
+            "Loudness from {low} to {high} LUFS",
+            low=f"{target - tolerance:g}",
+            high=f"{target + tolerance:g}",
         ),
         _check(
             "platform_peak",
@@ -120,11 +129,14 @@ def assess(
         "artistic": _artistic(advice, profile_name),
     }
     severities = {item["severity"] for item in advice}
+    loudness_ok = next(
+        check["ok"] for check in levels["platform"] if check["key"] == "platform_loudness"
+    )
     if any(check["ok"] is False for check in levels["mandatory"]) or (
         "relevant" in severities
     ):
         state = ISSUE
-    elif "recommended" in severities:
+    elif "recommended" in severities or loudness_ok is False:
         state = FIX
     elif "observation" in severities or any(
         check["ok"] is False for check in levels["platform"] + levels["artistic"]
@@ -133,12 +145,17 @@ def assess(
     else:
         state = READY
     passed = state in (READY, NOTES)
-    complete = bool(metrics) and all(
+    complete = bool(metrics) and loudness_ok is not None and all(
         check["ok"] is not None for check in levels["mandatory"]
     )
+    label = LABELS[state]
+    if passed and not complete:
+        label = "Incomplete measurements"
+    elif state == FIX and loudness_ok is False and "recommended" not in severities:
+        label = "Review loudness"
     return {
         "state": state,
         "validated": passed and complete,
-        "label": "Incomplete measurements" if passed and not complete else LABELS[state],
+        "label": label,
         "levels": levels,
     }

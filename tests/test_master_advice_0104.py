@@ -236,7 +236,7 @@ def page_master(db_session, user, tmp_path, monkeypatch):
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=997:duration=2",
+            "sine=frequency=997:sample_rate=48000:duration=2",
             "-c:a",
             "pcm_s24le",
             str(wav),
