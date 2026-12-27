@@ -101,14 +101,17 @@
 <section class="validation-panel" data-validation="{{ v.state }}" aria-labelledby="validation-{{ media.id }}">
 <div class="studio-row"><h4 id="validation-{{ media.id }}">{{ translate('Check before publishing') }} · v{{ media.version }}</h4><span class="state {{ chip }}">{{ translate(v.label) }}</span></div>
 <p class="sub">{{ translate('Advisory only. You can still deliver this version.') }}</p>
-{% if primary or v.state == 'issue' %}
-<div class="advice-primary" data-primary-action>
-<h4>{{ translate('Fix this first') }}</h4>
+<div{% if primary or v.state in ('issue', 'fix') %} class="advice-primary" data-primary-action{% endif %}>
+<h4>{{ translate('What to do') }}</h4>
 {% if primary %}{{ advice_item(primary, true) }}
-{% else %}<ol><li>{{ translate('Check the failed file requirements below and correct the source project.') }}</li>
-<li>{{ translate('Upload the new version and run the check again.') }}</li></ol>{% endif %}
-</div>
+{% elif v.state == 'issue' %}<ol><li>{{ translate('Check the failed file requirements below and correct the source project.') }}</li>
+<li>{{ translate('Upload the new version and run the check again.') }}</li></ol>
+{% elif v.state == 'fix' %}<ol><li>{{ translate('Adjust the volume to the LUFS range shown below.') }}</li>
+<li>{{ translate('Upload the new version and run the check again.') }}</li></ol>
+{% elif v.validated %}<p>{{ translate('No correction needed. Listen to this version before choosing the master.') }}</p>
+{% else %}<p>{{ translate('Check the file format and complete the measurements for this version.') }}</p>
 {% endif %}
+</div>
 <dl class="validation-levels">
 {% for level, title in [('mandatory', 'File requirements'), ('platform', 'Platform reference'), ('artistic', 'Your profile')] %}
 <div><dt>{{ translate(title) }}</dt><dd><ul>{% for check in v.levels[level] %}<li data-ok="{{ 'unknown' if check.ok is none else ('yes' if check.ok else 'no') }}"><svg aria-hidden="true"><use href="/static/icons.svg#{{ 'check' if check.ok else 'close' if check.ok is not none else 'more' }}"></use></svg><span>{% if check.key == 'profile' %}{{ translate_format(check.label, {'profile': translate(check.params.profile)}) }}{% else %}{{ translate_format(check.label, check.params) }}{% endif %}</span><span class="sr-only">: {{ translate('not measured') if check.ok is none else translate('yes') if check.ok else translate('no') }}</span></li>{% endfor %}</ul></dd></div>

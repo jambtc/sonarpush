@@ -25,7 +25,7 @@ ISSUE = "issue"
 
 LABELS = {
     READY: "Validated",
-    NOTES: "Validated with notes",
+    NOTES: "Validated",
     FIX: "Needs correction",
     ISSUE: "Needs correction",
 }
@@ -151,8 +151,6 @@ def assess(
     label = LABELS[state]
     if passed and not complete:
         label = "Incomplete measurements"
-    elif state == FIX and loudness_ok is False and "recommended" not in severities:
-        label = "Review loudness"
     return {
         "state": state,
         "validated": passed and complete,

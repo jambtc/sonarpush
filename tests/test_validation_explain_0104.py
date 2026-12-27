@@ -72,7 +72,7 @@ def test_loudness_outside_tolerance_needs_review_without_blocking_delivery(level
         GOOD_FORMAT, clean(), {"integrated_lufs": level}, [], "Pop"
     )
     assert not result["validated"]
-    assert result["label"] == "Review loudness"
+    assert result["label"] == "Needs correction"
     row = delivery_checks.rows({"tracks": [], "release": {}}, [], result)[1]
     assert row["state"] == "check" and not row["missing"]
 
