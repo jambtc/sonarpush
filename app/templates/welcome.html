@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% set title = translate('SonarPush · From master to release') %}
+  {% set description = translate('Organize tracks, check your masters and prepare audio, artwork and credits for your distributor. Access by invitation only.') %}
+  <title>{{ title }}</title>
+  <meta name="description" content="{{ description }}">
+  <link rel="canonical" href="{{ home_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ home_url }}">
+  <meta property="og:image" content="{{ home_url }}static/icons/icon-192.png">
+  <script type="application/ld+json">{{ {'@context': 'https://schema.org', '@type': 'WebSite', 'name': 'SonarPush', 'url': home_url, 'description': description}|tojson }}</script>
+  {% set vite = vite_entry('frontend/main.js') %}
+  {% for href in vite.css %}<link rel="stylesheet" href="{{ href }}">{% endfor %}
+  {% include "_pwa_head.html" %}
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-story" aria-label="SonarPush">
+      <a class="brand" href="/"><span class="brand-mark"><svg><use href="/static/icons.svg#music"></use></svg></span><span><strong>sonar</strong><b>push</b></span></a>
+      <div><h1>{{ translate('From master to release') }}</h1><p>{{ description }}</p></div>
+      <p class="login-foot">{{ translate('Private music archive') }}</p>
+    </section>
+    <section class="login-card">
+      <h2>{{ translate('Your studio') }}</h2>
+      <p class="sub">{{ translate('Already invited? Sign in to resume work on your tracks.') }}</p>
+      <a class="button button-primary" href="/login">{{ translate('Sign in') }}</a>
+    </section>
+  </main>
+</body>
+</html>

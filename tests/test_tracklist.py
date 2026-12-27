@@ -707,8 +707,8 @@ def test_new_track_button_no_longer_links_old_wizard(logged_client, db_session):
     assert logged_client.get(f"/brani/{track_id}").status_code == 200
 
 
-def test_homepage_requires_auth(client):
-    resp = client.get("/", follow_redirects=False)
+def test_homepage_search_requires_auth(client):
+    resp = client.get("/?q=demo", follow_redirects=False)
     assert resp.status_code == 303
     assert resp.headers["location"].startswith("/login")
 
