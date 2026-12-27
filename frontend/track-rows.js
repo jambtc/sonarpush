@@ -7,6 +7,11 @@ function typing(target) {
   return Boolean(target?.closest?.(EDITABLE))
 }
 
+export function clock(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '–:––'
+  return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+}
+
 function setIcon(button, name) {
   const use = button.querySelector('use')
   if (use) use.setAttribute('href', `/static/icons.svg#${name}`)
@@ -49,6 +54,7 @@ export function initTrackRows(root, win = window) {
   let advancedAtBoundary = false
   const previous = bar.querySelector('[data-player-previous]')
   const next = bar.querySelector('[data-player-next]')
+  const playButton = bar.querySelector('[data-player-toggle]')
   const repeatButton = bar.querySelector('[data-player-repeat]')
   let repeat = storedRepeat(win)
   const nav = win.navigator
@@ -127,6 +133,10 @@ export function initTrackRows(root, win = window) {
 
   function paint() {
     const on = Boolean(current && audio && !audio.paused)
+    if (playButton) {
+      playButton.setAttribute('aria-label', on ? playButton.dataset.pause : playButton.dataset.play)
+      setIcon(playButton, on ? 'pause' : 'play')
+    }
     if (previous) previous.disabled = !current
     if (next) next.disabled = !neighbor(1)
     paintRepeat()
@@ -246,6 +256,35 @@ export function initTrackRows(root, win = window) {
     start(queue.querySelector('button'))
   }
   win.addEventListener?.('sonarpush:play-queue', playQueue, options)
+  if (playButton) {
+    const seek = bar.querySelector('[data-player-seek]')
+    const time = bar.querySelector('[data-player-time]')
+    const volume = bar.querySelector('[data-player-volume]')
+    function updatePosition() {
+      const ready = Number.isFinite(audio.duration) && audio.duration > 0
+      seek.disabled = !ready
+      seek.max = ready ? audio.duration : 0
+      seek.value = audio.currentTime
+      const label = clock(audio.currentTime) + ' / ' + clock(audio.duration)
+      if (time.textContent !== label) {
+        time.textContent = label
+        seek.setAttribute('aria-valuetext', label)
+      }
+    }
+    playButton.addEventListener('click', () => toggle(current), options)
+    seek.addEventListener('input', () => {
+      if (!seek.disabled) audio.currentTime = seek.valueAsNumber
+      updatePosition()
+    }, options)
+    for (const event of ['loadedmetadata', 'durationchange', 'timeupdate', 'emptied']) {
+      audio.addEventListener(event, updatePosition, options)
+    }
+    volume.value = audio.volume
+    volume.addEventListener('input', () => { audio.volume = volume.valueAsNumber }, options)
+    audio.addEventListener('volumechange', () => { volume.value = audio.volume }, options)
+    updatePosition()
+    audio.controls = false
+  }
   previous?.addEventListener('click', handlers.previoustrack, options)
   next?.addEventListener('click', handlers.nexttrack, options)
   repeatButton?.addEventListener('click', cycleRepeat, options)
