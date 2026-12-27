@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from app.config import get_settings
-from app.models import Track
+from app.models import Track, TrackMedia
 from app.services import loudness, master_advice, master_metrics, mastering_profiles
 from app.services import track_archive as archive
 from tests.conftest import _csrf_from
@@ -299,7 +299,16 @@ def test_page_shows_what_to_do_first_against_the_chosen_reference(
     block = page.split("data-metrics=", 1)[1].split("</section>", 1)[0]
     assert '<option value="jazz_fusion" selected>Jazz / Jazz Fusion</option>' in block
     assert "Da -16.0 a -14.0 LUFS · tetto -1.0 dBTP" in block
-    assert block.index("Cosa fare") < block.index("Misure dettagliate")
+    panel = page.split("data-validation=", 1)[1]
+    assert panel.count("data-primary-action") == 1
+    assert (
+        panel.index("Correggi prima questo problema")
+        < panel.index("Amplification -1.9 dB")
+        < panel.index("Carica la nuova versione e ripeti la verifica.")
+        < panel.index("validation-levels")
+        < panel.index("studio-graphs")
+    )
+    block = panel.split("studio-graphs", 1)[0]
     assert 'data-advice="peaks_spread"' in block
     assert "Problema tecnico rilevante" in block
     assert "Applica -1.9 dB a tutto il master con Amplify." in block
@@ -310,6 +319,22 @@ def test_page_shows_what_to_do_first_against_the_chosen_reference(
     assert "Amplification -1.9 dB, Allow clipping disattivato" in block
     assert "Esporta come consigli-master-v2.wav" in block
     assert "Riparti da consigli-premaster.wav" in block
+
+
+def test_observation_is_not_a_required_action(logged_client, db_session, page_master):
+    master = db_session.query(TrackMedia).filter_by(track_id=page_master.id).one()
+    row = master_metrics.analysis_for(db_session, master)
+    row.metrics = {
+        **row.metrics,
+        "true_peak_dbtp": -2.0,
+        "true_peak_blocks": blocks_with_peaks([], -2.0),
+        "stereo": {**row.metrics["stereo"], "balance_db": 4.0},
+    }
+    page_master.mastering_profile = {"id": "jazz_fusion"}
+    db_session.commit()
+    page = logged_client.get(f"/brani/{page_master.id}").text
+    assert 'data-advice="balance"' in page
+    assert "data-primary-action" not in page
 
 
 def test_saving_the_profile(logged_client, db_session, page_master):
