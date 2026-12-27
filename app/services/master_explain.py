@@ -99,18 +99,29 @@ def facts(media: dict, profile: dict, tx: Translate) -> str:
     return "\n".join(lines)
 
 
+_PLAIN_LANGUAGE = (
+    "- Spiega ogni termine tecnico al primo uso con parole comuni.\n"
+    "- Parla di LRA solo se misurata. Indica quanto varia il volume percepito "
+    "nel brano. Una LRA più bassa non significa che la musica sia più calma "
+    "o il master migliore. Non fissare una soglia ideale.\n"
+)
+
+
 def prompt(fact_lines: str) -> str:
     return (
         "Sei un tecnico del suono che spiega a un musicista lo stato tecnico del "
         "suo master, prima della pubblicazione. Scrivi in italiano semplice, da "
         "musicista a musicista.\n"
         "Regole:\n"
+        f"{_PLAIN_LANGUAGE}"
         "- Usa solo i dati qui sotto. Se citi un numero, scrivilo come e' scritto "
         "qui. Non aggiungere misure, stime o valori nuovi.\n"
         "- Non dire quale strumento causa un problema: dal master stereo non si "
         "puo' sapere.\n"
         "- Non proporre correzioni diverse dai consigli calcolati. Se non ci sono "
         "consigli, dillo.\n"
+        "- Se ci sono consigli, parti dal primo consiglio calcolato e spiega "
+        "perché ha la precedenza e cosa ascoltare, senza ripetere la lista.\n"
         "- Il profilo e i riferimenti delle piattaforme sono indicazioni, non "
         "obblighi. Piu' forte non vuol dire migliore.\n"
         "- Chiudi ricordando che la scelta finale e' del musicista.\n"
@@ -212,6 +223,7 @@ def compare_prompt(fact_lines: str) -> str:
         "master, A e B. Spiegagli a parole cosa cambia da A a B e cosa ascoltare "
         "per sentirlo. Scrivi in italiano semplice, da musicista a musicista.\n"
         "Regole:\n"
+        f"{_PLAIN_LANGUAGE}"
         "- Usa solo i dati qui sotto. Se citi un numero, scrivilo come e' scritto "
         "qui. Non aggiungere misure, stime o valori nuovi.\n"
         "- Non dire quale versione e' migliore e non consigliarne una: dipende "

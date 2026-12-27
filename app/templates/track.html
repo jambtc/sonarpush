@@ -155,6 +155,9 @@
 {% if oa or ob %}<tr><th scope="row">{{ translate_format('Moments over {ceiling} dBTP', {'ceiling': '%.1f'|format((oa or ob).ceiling)}) }}</th><td>{{ overs_cell(oa) }}</td><td>{{ overs_cell(ob) }}</td><td>{% if oa and ob %}{{ '%+d'|format(ob.count - oa.count) }}{% else %}—{% endif %}</td></tr>{% endif %}
 </tbody>
 </table>
+{% if cmp.rows|selectattr('key', 'eq', 'lra')|selectattr('delta', 'ne', none)|list %}
+<p class="sub">{{ translate('Loudness range (LRA) measures how much perceived volume varies across the track. A lower LRA alone does not mean the music is calmer or the master is better.') }}</p>
+{% endif %}
 {% if cmp.bands %}
 <h5>{{ translate('Energy by band') }} <span class="band-key band-key-a" aria-hidden="true"></span>A <span class="band-key" aria-hidden="true"></span>B</h5>
 <ol class="band-bars band-pairs" aria-label="{{ translate('Energy by band') }}">{% for band in cmp.bands %}<li title="{{ translate(band.name) }} · {{ band.low_hz }}–{{ band.high_hz }} Hz"><span class="band-pair" aria-hidden="true"><span class="band-bar band-a" style="--level: {{ [0, 100 + band.a * 2.5]|max }}%"></span><span class="band-bar" style="--level: {{ [0, 100 + band.b * 2.5]|max }}%"></span></span><strong aria-hidden="true">{{ '%+.0f'|format(band.delta) if band.delta|abs >= 0.5 else '0' }}</strong><small aria-hidden="true">{{ band.label }}</small><span class="sr-only">{{ translate(band.name) }}, {{ band.low_hz }}–{{ band.high_hz }} Hz: A {{ '%.1f'|format(band.a) }} dB, B {{ '%.1f'|format(band.b) }} dB</span></li>{% endfor %}</ol>

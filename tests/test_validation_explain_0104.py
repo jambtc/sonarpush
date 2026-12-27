@@ -204,6 +204,8 @@ def test_the_prompt_forbids_instruments_and_new_corrections(monkeypatch):
     assert result["profile_id"] == "streaming" and result["text"].startswith("Il master")
     assert "Non dire quale strumento" in seen["prompt"]
     assert "Non proporre correzioni diverse" in seen["prompt"]
+    assert "primo consiglio" in seen["prompt"]
+    assert "al primo uso" in seen["prompt"]
 
 
 def _measured(db_session, user, archive_env, monkeypatch):
