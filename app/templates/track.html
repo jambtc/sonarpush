@@ -391,7 +391,10 @@
     </span>
     {% endif %}
     {% set wav = item.get('wav_container') %}
-    {% if wav %}<span data-wav-container="{{ wav.status }}"><span class="state state-{{ 'accepted' if wav.status == 'aligned' else 'pending' }}">{{ translate('WAV delivery container aligned') if wav.status == 'aligned' else translate('WAV delivery container to align on export') if wav.status == 'not_aligned' else translate('WAV delivery container needs verification') }}</span></span>{% endif %}
+    {% if lossless %}
+    <span class="state state-{{ 'accepted' if item.delivery_format_ok else 'pending' }}">{{ translate('Delivery standard: 48 kHz/24 bit') if item.delivery_format_ok else translate('Outside delivery standard (48 kHz/24 bit)') if item.delivery_format_ok is false else translate('Check delivery resolution (48 kHz/24 bit)') }}</span>
+    {% endif %}
+    {% if wav %}<span data-wav-container="{{ wav.status }}"><span class="state state-{{ 'accepted' if wav.status == 'aligned' else 'pending' }}">{{ translate('Standard WAV structure') if wav.status == 'aligned' else translate('WAV delivery container to align on export') if wav.status == 'not_aligned' else translate('WAV delivery container needs verification') }}</span></span>{% endif %}
 </div>
 </div>
 {% endfor %}

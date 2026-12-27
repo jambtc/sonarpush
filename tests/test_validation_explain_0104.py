@@ -19,7 +19,9 @@ from tests.conftest import _csrf_from
 from tests.test_master_metrics_0104 import METRICS, _page_master
 
 STREAMING = mastering_profiles.resolve(None)
-GOOD_FORMAT = {"lossless": {"status": "eleggibile"}}
+GOOD_FORMAT = {
+    "lossless": {"status": "eleggibile", "sample_rate": 48000, "bit_depth": 24}
+}
 
 
 @pytest.fixture
@@ -56,9 +58,34 @@ def test_a_clean_master_is_ready():
     assert state() == master_validation.READY
 
 
-def test_platform_or_profile_gaps_are_only_notes():
-    # -9 LUFS: Spotify lo abbassa da solo, non e' un difetto del file.
-    assert state(metrics=clean(loudness={"integrated_lufs": -9.0})) == "notes"
+@pytest.mark.parametrize(
+    "rate,bits", [(44100, 24), (48000, 16), (96000, 24), (48000, 32)]
+)
+def test_lossless_minimum_does_not_imply_delivery_standard(rate, bits):
+    media = {"lossless": {"status": "eleggibile", "sample_rate": rate, "bit_depth": bits}}
+    assert state(media) == "issue"
+
+
+@pytest.mark.parametrize("level", [-15.01, -9.0])
+def test_loudness_outside_tolerance_needs_review_without_blocking_delivery(level):
+    result = master_validation.assess(
+        GOOD_FORMAT, clean(), {"integrated_lufs": level}, [], "Pop"
+    )
+    assert not result["validated"]
+    assert result["label"] == "Review loudness"
+    row = delivery_checks.rows({"tracks": [], "release": {}}, [], result)[1]
+    assert row["state"] == "check" and not row["missing"]
+
+
+def test_loudness_limits_and_missing_measurement():
+    for level in (-15.0, -13.0):
+        assert state(metrics=clean(loudness={"integrated_lufs": level})) == "ready"
+    assert state(metrics=clean(loudness={"integrated_lufs": -9.0})) == "fix"
+    result = master_validation.assess(GOOD_FORMAT, clean(loudness={}), None, [], "Pop")
+    assert not result["validated"]
+
+
+def test_profile_gaps_are_only_notes():
     assert state(items=[advice("observation", "louder_than_profile")]) == "notes"
 
 

@@ -203,6 +203,9 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         # (SIP-0056): la scheda deve sapere se puo', e altrimenti perche' no.
         **_canvas_eligibility(media),
         "lossless": lossless,
+        "delivery_format_ok": master_validation.delivery_format_ok(lossless)
+        if lossless
+        else None,
         "wav_container": wav_container.status_for(media),
         "container_remaster_eligible": media.role == "master"
         and loudness.container_remaster_eligible(media),

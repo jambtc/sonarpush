@@ -121,6 +121,7 @@ def test_dossier_and_download_check_distinct_archive_and_export(
     assert media_dict(db_session, media)["wav_container"]["status"] == "not_aligned"
     html = logged_client.get(f"/brani/{track.id}").text
     assert 'data-wav-container="not_aligned"' in html
+    assert "Fuori standard di consegna (48 kHz/24 bit)" in html
     assert "Formato WAV da allineare in esportazione" in html
     response = logged_client.get(f"/api/catalog/media/{media.id}/download")
     assert response.status_code == 200
