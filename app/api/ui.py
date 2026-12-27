@@ -11,14 +11,16 @@ from __future__ import annotations
 
 from datetime import datetime
 from urllib.parse import urlencode
+from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_csrf, require_user
+from app.api.deps import LoginRequired, current_user, require_csrf, require_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import Track, User
 from app.services import track_collections, track_deletion
@@ -30,6 +32,28 @@ router = APIRouter(tags=["ui"])
 
 def _clean(**params: object) -> dict[str, object]:
     return {k: v for k, v in params.items() if v not in (None, "")}
+
+
+def _home_url() -> str:
+    return get_settings().sp_base_url.rstrip("/") + "/"
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse)
+def robots() -> str:
+    return (
+        "User-agent: *\nDisallow: /\nAllow: /$\nAllow: /static/\n"
+        "Allow: /favicon.ico\nAllow: /sitemap.xml\n"
+        f"Sitemap: {_home_url()}sitemap.xml\n"
+    )
+
+
+@router.get("/sitemap.xml")
+def sitemap() -> Response:
+    return Response(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"<url><loc>{escape(_home_url())}</loc></url></urlset>",
+        media_type="application/xml",
+    )
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -46,8 +70,19 @@ def homepage(
     pagina: int = 1,
     per_pagina: int = 25,
     session: Session = Depends(get_session),
-    user: User = Depends(require_user),
+    user: User | None = Depends(current_user),
 ) -> Response:
+    headers = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
+    if user is None:
+        if request.query_params:
+            raise LoginRequired()
+        return templates.TemplateResponse(
+            request=request,
+            name="welcome.html",
+            context={"home_url": _home_url()},
+            headers=headers,
+        )
+
     if track:
         # Un segnalibro al percorso guidato conteneva il brano: portarci
         # sopra e' piu' utile che scaricare chi arriva sull'elenco (SIP-0045).
@@ -81,6 +116,7 @@ def homepage(
     return templates.TemplateResponse(
         request=request,
         name="homepage.html",
+        headers={**headers, "X-Robots-Tag": "noindex"},
         context={
             "user": user,
             "csrf_token": request.session.get("csrf", ""),

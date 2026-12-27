@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from xml.etree import ElementTree
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -123,8 +126,32 @@ def test_block_is_per_ip_as_well(db_session: Session, user: User):
 # ── protezione delle rotte ─────────────────────────────────────────────────
 
 
+def test_public_home_and_index_files(client: TestClient, monkeypatch):
+    base = "https://music.example/"
+    monkeypatch.setattr(get_settings(), "sp_base_url", base)
+    page = client.get("/", headers={"host": "other.example"}, follow_redirects=False)
+    assert page.status_code == 200
+    assert "Accesso solo su invito" in page.text
+    assert 'href="/login"' in page.text
+    assert f'rel="canonical" href="{base}"' in page.text
+    assert 'name="description"' in page.text
+    assert f'property="og:url" content="{base}"' in page.text
+    structured = page.text.split('type="application/ld+json">')[1].split("</script>")[0]
+    assert json.loads(structured)["url"] == base
+    assert "other.example" not in page.text
+    assert "no-store" in page.headers["cache-control"]
+    robots = client.get("/robots.txt")
+    assert robots.headers["content-type"].startswith("text/plain")
+    assert "Disallow: /\nAllow: /$" in robots.text
+    assert f"Sitemap: {base}sitemap.xml" in robots.text
+    sitemap = client.get("/sitemap.xml")
+    assert sitemap.headers["content-type"] == "application/xml"
+    root = ElementTree.fromstring(sitemap.content)
+    assert [loc.text for loc in root.findall(".//{*}loc")] == [base]
+
+
 def test_dashboard_redirects_to_login_when_anonymous(client: TestClient):
-    response = client.get("/", follow_redirects=False)
+    response = client.get("/?track=1", follow_redirects=False)
 
     assert response.status_code == 303
     assert response.headers["location"].startswith("/login")
@@ -145,6 +172,8 @@ def test_dashboard_reachable_after_login(logged_client: TestClient):
 
     assert response.status_code == 200
     assert TEST_EMAIL in response.text
+    assert "no-store" in response.headers["cache-control"]
+    assert response.headers["x-robots-tag"] == "noindex"
 
 
 def test_logout_clears_the_session(logged_client: TestClient):
@@ -155,7 +184,10 @@ def test_logout_clears_the_session(logged_client: TestClient):
         "/logout", data={"csrf_token": token}, follow_redirects=False
     )
 
-    assert logged_client.get("/", follow_redirects=False).status_code == 303
+    home = logged_client.get("/", follow_redirects=False)
+    assert TEST_EMAIL not in home.text
+    assert "Accesso solo su invito" in home.text
+    assert logged_client.get("/raccolte", follow_redirects=False).status_code == 303
 
 
 # ── CSRF ───────────────────────────────────────────────────────────────────
