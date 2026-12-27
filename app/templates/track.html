@@ -355,9 +355,9 @@
 <form id="media-form" class="studio-source{{ ' drop-audio' if not studio }}">
 <input type="hidden" name="role" value="master">
 {% if studio %}
-{% set source = studio.original %}
+{% set source = active or studio.original %}
 <span class="source-note" aria-hidden="true">♫</span><div><strong>{{ source.filename }}</strong>
-<div class="sub">Originale caricato{% set seconds = source.technical.get('duration')|float|round|int %}{% if seconds > 0 %} · {{ translate('Duration') }} {{ '%02d:%02d'|format(seconds // 60, seconds % 60) }}{% endif %}{% if source.technical.bit_depth %} · {{ source.technical.bit_depth }} bit{% endif %}{% if source.technical.sample_rate %} · {{ source.technical.sample_rate|float / 1000 }} kHz{% endif %}</div></div>
+<div class="sub">{{ translate('Active master' if active else 'Uploaded original') }} · v{{ source.version }}{% set seconds = source.technical.get('duration')|float|round|int %}{% if seconds > 0 %} · {{ translate('Duration') }} {{ '%02d:%02d'|format(seconds // 60, seconds % 60) }}{% endif %}{% if source.technical.bit_depth %} · {{ source.technical.bit_depth }} bit{% endif %}{% if source.technical.sample_rate %} · {{ source.technical.sample_rate|float / 1000 }} kHz{% endif %}</div></div>
 {% else %}<div><h3>Carica l’originale</h3><p>Trascina qui il file audio oppure sceglilo dal dispositivo. L’analisi parte subito.</p></div>{% endif %}
 <input type="file" name="file" hidden>
 <button type="button" class="ghost" data-pick-audio>{{ 'Carica nuova versione' if studio else '＋ Scegli file audio' }}</button>

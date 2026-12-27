@@ -3,12 +3,14 @@
 import mimetypes
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import assets, auth, campaigns, catalog, health, pwa, ui
 from app.api.deps import LoginRequired, login_required_handler
 from app.config import get_settings
+from app.web import templates
 
 # L'immagine base non ha .woff2 nel registro mimetypes: senza, StaticFiles
 # lo serve con un content-type generico e alcuni browser scartano il font.
@@ -82,6 +84,25 @@ def _record_ceiling(identity: str, job: bool, path: str) -> None:
 
 
 app.add_exception_handler(LoginRequired, login_required_handler)
+
+
+@app.exception_handler(404)
+async def not_found(request, exc):
+    """Render a generic page only for browser navigation."""
+    if (
+        request.method != "GET"
+        or request.url.path.lstrip("/").partition("/")[0] in {"api", "static"}
+        or "text/html" not in request.headers.get("accept", "").lower()
+        or request.headers.get("sec-fetch-mode", "navigate") != "navigate"
+    ):
+        return await http_exception_handler(request, exc)
+    return templates.TemplateResponse(
+        request=request,
+        name="not_found.html",
+        status_code=404,
+        headers={"Cache-Control": "no-store", "Vary": "Accept, Sec-Fetch-Mode"},
+    )
+
 
 class RevalidatedStatics(StaticFiles):
     """Statici che il browser deve rivalidare prima di riusarli.
