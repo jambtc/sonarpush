@@ -10,7 +10,7 @@
   <div id="homepage-message" role="status" aria-live="polite"></div>
   <div class="catalog-head">
     <div><h1>{{ translate('Tracks') }}</h1>
-    <p class="catalog-summary"><a href="/?vista=aperti">{{ summary.open }} {{ 'aperto' if summary.open == 1 else 'aperti' }}</a>, <a href="/?vista=aperti&amp;stato=ready">{{ summary.ready }} {{ 'pronto' if summary.ready == 1 else 'pronti' }} per la consegna</a>.
+    <p class="catalog-summary"><a href="/?vista=aperti">{{ summary.open }} {{ 'aperto' if summary.open == 1 else 'aperti' }}</a>, <a href="/?vista=aperti&amp;stato=ready">{% if summary.ready == 1 %}{{ translate('1 track with a package ready for delivery') }}{% else %}{{ translate_format('{count} tracks with a package ready for delivery', {'count': summary.ready}) }}{% endif %}</a>.
     {% if summary.active_jobs %}<span aria-hidden="true">·</span>
     <span>{{ translate_format('Jobs running: {count}', {'count': summary.active_jobs}) }}</span>{% endif %}
     </p></div>
@@ -27,7 +27,7 @@
       <label class="catalog-query"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><span class="sr-only">{{ translate('Search') }}</span><input type="search" name="q" value="{{ result.q }}" maxlength="255" placeholder="{{ translate('Search title, artist or code') }}" data-list-search></label>
         <label class="catalog-sort"><span class="sr-only">{{ translate('Sort by') }}</span><select name="ordina"><option value="release_date" {{ 'selected' if result.sort == 'release_date' }}>{{ translate('Release date') }}</option><option value="updated_at" {{ 'selected' if result.sort == 'updated_at' }}>{{ translate('Last update') }}</option><option value="title" {{ 'selected' if result.sort == 'title' }}>{{ translate('Title') }}</option></select></label>
       <details class="filter-drawer"><summary>{{ translate('Filters') }}{% if result.status %}<span class="filter-count">1</span>{% endif %}</summary><div class="filter-panel">
-        <label>{{ translate('Status') }}<select name="stato"><option value="">{{ translate('All statuses') }}</option>{% for code, label in status_labels.items() %}<option value="{{ code }}" {{ 'selected' if result.status == code }}>{{ label }}</option>{% endfor %}</select></label>
+        <label>{{ translate('Status') }}<select name="stato"><option value="">{{ translate('All statuses') }}</option>{% for code, label in status_labels.items() %}<option value="{{ code }}" {{ 'selected' if result.status == code }}>{{ translate('Package ready for delivery') if code == 'ready' else label }}</option>{% endfor %}</select></label>
         <label>{{ translate('Direction') }}<select name="direzione"><option value="desc" {{ 'selected' if result.order == 'desc' }}>{{ translate('Descending') }}</option><option value="asc" {{ 'selected' if result.order == 'asc' }}>{{ translate('Ascending') }}</option></select></label>
         <label>{{ translate('Per page') }}<select name="per_pagina">{% for size in page_sizes %}<option value="{{ size }}" {{ 'selected' if result.page_size == size }}>{{ size }}</option>{% endfor %}</select></label>
         <button type="submit" class="button button-primary">{{ translate('Apply') }}</button>
