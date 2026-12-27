@@ -175,7 +175,7 @@ def template_ideas(
         f"Il pezzo che avevo in testa da mesi: {title}",
     ]
     bodies = [
-        f"«{title}» e' fuori su tutte le piattaforme.\n{call_to_action}",
+        call_to_action,
         f"Un estratto da «{title}».\n{call_to_action}",
         f"«{title}», scritto e prodotto in autonomia.\n{call_to_action}",
         f"Questo passaggio di «{title}» e' quello a cui tengo di piu'.\n"

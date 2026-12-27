@@ -1098,7 +1098,7 @@ a.row-next:hover { color: var(--brand); }
   #crediti, #depositi { scroll-margin-top: 90px; }
   .mobile-sections { display: flex; position: sticky; top: 0; z-index: 20; background: var(--surface-0); }
   .mobile-sections nav { flex: 1; min-width: 0; }
-  .dossier-mobile-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(74px, 1fr);
+  .dossier-mobile-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr);
     gap: 6px; position: sticky; top: 0; z-index: 20; overflow-x: auto;
     margin: 0; padding: 8px 0 10px; background: var(--surface-0, #0b0e16);
     overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
