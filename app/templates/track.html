@@ -96,9 +96,10 @@
     apart from the platforms' reference and from the author's profile. The
     LLM may explain it in plain words (phase 8); it never adds a number. -#}
 {% macro validation_panel(media) %}{% set v = media.get('validation') %}{% if v %}
-{% set chip = {'ready': 'state-accepted', 'notes': 'state-running', 'fix': 'state-needs_correction', 'issue': 'state-failed'}[v.state] %}
+{% set chip = {'ready': 'state-accepted' if v.validated else 'state-pending', 'notes': 'state-running', 'fix': 'state-needs_correction', 'issue': 'state-failed'}[v.state] %}
 <section class="validation-panel" data-validation="{{ v.state }}" aria-labelledby="validation-{{ media.id }}">
-<div class="studio-row"><h4 id="validation-{{ media.id }}">{{ translate('Check before publishing') }}</h4><span class="state {{ chip }}">{{ translate(v.label) }}</span></div>
+<div class="studio-row"><h4 id="validation-{{ media.id }}">{{ translate('Check before publishing') }} · v{{ media.version }}</h4><span class="state {{ chip }}">{{ translate(v.label) }}</span></div>
+<p class="sub">{{ translate('Advisory only. You can still deliver this version.') }}</p>
 <dl class="validation-levels">
 {% for level, title in [('mandatory', 'File requirements'), ('platform', 'Platform reference'), ('artistic', 'Your profile')] %}
 <div><dt>{{ translate(title) }}</dt><dd><ul>{% for check in v.levels[level] %}<li data-ok="{{ 'unknown' if check.ok is none else ('yes' if check.ok else 'no') }}"><svg aria-hidden="true"><use href="/static/icons.svg#{{ 'check' if check.ok else 'close' if check.ok is not none else 'more' }}"></use></svg><span>{% if check.key == 'profile' %}{{ translate_format(check.label, {'profile': translate(check.params.profile)}) }}{% else %}{{ translate_format(check.label, check.params) }}{% endif %}</span><span class="sr-only">: {{ translate('not measured') if check.ok is none else translate('yes') if check.ok else translate('no') }}</span></li>{% endfor %}</ul></dd></div>
@@ -204,6 +205,8 @@
 {% block content %}
 <div id="track-dossier" data-track-id="{{ track.id }}" data-validation-error="{{ translate('Check the entered values and try again.') }}"><div id="catalog-message" role="status" aria-live="polite"></div>
 {% set selected_masters = info.media|selectattr('selected_master')|list %}
+{% set active = selected_masters|selectattr('available')|first %}
+{% macro master_summary() %}{% if active %}<small data-master-summary>{{ translate('Final master' if active.technical.get('confirmed_master_id') == active.id else 'Active master awaiting confirmation') }} · v{{ active.version }} · {{ info.tab_status.file.label }}</small>{% elif info.audio_studio %}<small>{{ translate('No active master') }}</small>{% endif %}{% endmacro %}
 {% set artwork_state = info.tab_status.copertina %}
 {% set groups = [
   (translate('Identity'), [('dati','Brano','Brano','grid'), ('diritti','Diritti','Diritti','pen'), ('documentazione','Documenti','Documenti','list')]),
@@ -243,7 +246,7 @@
     {% if track_row.has_cover %}<img src="/api/tracks/{{ track.id }}/artwork?thumbnail=1&amp;v={{ track.updated_at.timestamp()|int }}" width="640" height="640" alt="Copertina di {{ track.title }}">
     {% else %}<svg aria-hidden="true"><use href="/static/icons.svg#image"></use></svg>{% endif %}
   </button>
-  <div><h1>{{ track.title }}</h1><small>{{ catalog.artist or 'Artista da indicare' }}{% if catalog.instrumental is not none %} · {{ 'Strumentale' if catalog.instrumental else 'Con voce' }}{% endif %}</small></div>
+  <div><h1>{{ track.title }}</h1><small>{{ catalog.artist or 'Artista da indicare' }}{% if catalog.instrumental is not none %} · {{ 'Strumentale' if catalog.instrumental else 'Con voce' }}{% endif %}</small>{{ master_summary() }}</div>
   {% if listen.audio_url or selected_masters %}
   <div data-track-player>
     <audio controls preload="metadata" data-track-id="{{ track.id }}"
@@ -334,8 +337,8 @@
 {% set chain = info.get('audio_chain') %}
 {% set audio_media = info.media|selectattr('role', 'equalto', 'master')|list %}
 {% set active_masters = audio_media|selectattr('selected_master')|list %}
-<div class="studio-row"><div><h2>Audio</h2><p class="sub">Lavora, ascolta e scegli la versione definitiva.</p></div>
-{% if chain %}<span class="studio-step">{{ {'upload':'1 · Carica il file','analysis':'2 · Analisi','master':'3 · Master definitivo'}.get(chain.current, 'Audio pronto') }}</span>{% endif %}</div>
+<div class="studio-row"><div><h2>Audio</h2><p class="sub">Lavora, ascolta e scegli la versione definitiva.</p>{{ master_summary() }}</div>
+{% if chain %}<span class="studio-step">{{ {'upload':'1 · Carica il file','analysis':'2 · Analisi','master':'3 · Master definitivo'}.get(chain.current, info.tab_status.file.label) }}</span>{% endif %}</div>
 {#- Due tab: prima si legge il file, poi lo si lavora. Il file in lavorazione
     sta sopra a entrambi, perche' e' lo stesso nei due. Senza file non c'e'
     niente da dividere. -#}
@@ -357,11 +360,12 @@
 {{ job_failure(info.failures.analysis) }}
 {% if studio %}
 <section class="studio-technical"><div class="studio-row"><strong>Stato tecnico</strong><small>Riferimento −14 LUFS · True peak massimo −1,00 dBTP</small></div>
+{% set initial = active or studio.mastered or studio.original %}
 {% for label, item in [('Originale',studio.original),('Master',studio.mastered)] if item %}
 {% set measurement = item.loudness %}
 <div class="studio-reading">
 {% if studio.mastered %}
-<label><input type="radio" name="technical-version" value="{{ item.id }}" aria-controls="technical-{{ item.id }}" {{ 'checked' if item == studio.mastered }}> <strong>{{ label }} · v{{ item.version }}</strong></label>
+<label><input type="radio" name="technical-version" value="{{ item.id }}" aria-controls="technical-{{ item.id }}" {{ 'checked' if item == initial }}> <strong>{{ label }} · v{{ item.version }}</strong></label>
 {% else %}<strong>{{ label }} · v{{ item.version }}</strong>{% endif %}
 {% if measurement %}<span>{{ '%.2f'|format(measurement.integrated_lufs) }} LUFS</span><span>True peak {{ '%.2f'|format(measurement.true_peak_dbtp) }} dBTP</span>
 <span>LRA {{ '%.1f'|format(measurement.lra_lu) }} LU</span>
@@ -384,7 +388,7 @@
 {% endfor %}
 {% set versions = [studio.mastered, studio.original]|select|list %}
 {% for media in versions %}
-<div id="technical-{{ media.id }}" data-technical-version="{{ media.id }}" {{ 'hidden' if not loop.first }}>
+<div id="technical-{{ media.id }}" data-technical-version="{{ media.id }}" {{ 'hidden' if media != initial }}>
   {% set media_loudness = media.get('loudness') %}
     {{ validation_panel(media) }}
     <div class="studio-graphs">
@@ -419,7 +423,7 @@
 </section>
 <section id="audio-master" aria-label="Masterizzazione"{% if audio_tabs %} class="panel-section" data-section-of="audio-work" role="tabpanel" hidden{% endif %}>
 {{ job_failure(info.failures.master) }}
-{% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "artwork": ("/api/tracks/%d/artwork?thumbnail=1&v=%d"|format(track.id, track.updated_at.timestamp()|int)) if track_row.has_cover else "", "studio": info.get("audio_studio"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
+{% if info.get('audio_studio') %}<section class="audio-comparisons" aria-label="Confronto originale / normalizzata"><div data-vue-island="audio-workbench" data-props='{{ {"csrf": csrf_token, "trackId": track.id, "title": track.title, "artwork": ("/api/tracks/%d/artwork?thumbnail=1&v=%d"|format(track.id, track.updated_at.timestamp()|int)) if track_row.has_cover else "", "studio": info.get("audio_studio"), "listeningLabel": translate("Listening version"), "bands": info.get("eq_bands", []), "enabled": info.get("eq_mastering_enabled"), "presets": info.get("eq_presets", [])}|tojson|forceescape }}'></div><noscript><audio controls preload="metadata" src="/api/catalog/media/{{ info.audio_studio.original.id }}/preview"></audio></noscript></section>{% endif %}
 </section>
 <details id="audio-delete"><summary>Eliminazione file audio</summary>
 <p>Elimina definitivamente originali audio, master, stem e relative copie audio generate. Immagini, copertine, video e documenti restano disponibili. Non puoi annullare questa operazione.</p>
@@ -1022,7 +1026,7 @@
     <strong>{{ translate(row.name) }}</strong>
     <span class="check-req">{{ translate(row.requirement) }}</span>
     {% if row.missing %}<span class="check-note">{{ translate('Missing:') }} {% for item in row.missing %}{% if item.title %}{{ item.title }} — {% endif %}{{ translate(item.item) }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% endif %}
-    {% if row.verdict %}<span class="check-note">{{ translate(row.verdict) }}</span>{% endif %}
+    {% if row.verdict %}<span class="check-note">{% if row.key == 'master_check' %}{{ master_summary() }}{% else %}{{ translate(row.verdict) }}{% endif %}</span>{% endif %}
     {% if row.key == 'codes' and row.state != 'ready' %}<span class="check-note">{{ translate('UPC') }}: {{ translate('present') if row.has_upc else translate('not yet') }} · ISRC: {{ translate('present') if row.has_isrc else translate('not yet') }}</span>{% endif %}
   </div>
   <span class="state {{ state[0] }}">{{ state[1] }}</span>

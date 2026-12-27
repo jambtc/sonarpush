@@ -6,6 +6,7 @@ const props = defineProps({
   csrf: { type: String, required: true },
   trackId: { type: Number, required: true },
   studio: { type: Object, required: true },
+  listeningLabel: { type: String, required: true },
   bands: { type: Array, default: () => [] },
   enabled: { type: Boolean, default: false },
   presets: { type: Array, default: () => [] },
@@ -24,7 +25,7 @@ const originalAudio = ref(null)
 const masteredAudio = ref(null)
 const waveformCanvas = ref(null)
 const spectrumCanvas = ref(null)
-const mode = ref('original')
+const mode = ref(props.studio.mastered?.selected_master ? 'mastered' : 'original')
 const switching = ref(false)
 const listening = computed(() => mode.value === 'mastered' ? studio.value.mastered : studio.value.original)
 const confirmed = computed(() => listening.value.selected_master &&
@@ -544,7 +545,7 @@ onBeforeUnmount(() => {
       <button v-if="enabled" type="button" class="button button-primary" :disabled="busy || denoiseBusy" @click="saveMaster">{{ busy ? 'Attendi…' : 'Crea master da questa EQ' }}</button>
       <a class="button button-ghost" :href="`/api/catalog/media/${studio.original.id}/download`" :download="studio.original.download_filename">Scarica originale</a>
       <a v-if="studio.mastered" class="button button-ghost" :href="`/api/catalog/media/${studio.mastered.id}/download`" :download="studio.mastered.download_filename">Scarica master</a>
-      <label v-if="studio.mastered" class="version-select">Versione definitiva
+      <label v-if="studio.mastered" class="version-select">{{ listeningLabel }}
         <select :value="mode" :disabled="switching || busy" @change="choose($event.target.value)">
           <option value="original">Originale</option>
           <option value="mastered">Master elaborato</option>

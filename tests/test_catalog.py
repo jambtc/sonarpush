@@ -591,6 +591,8 @@ def test_dossier_shows_peak_marks_with_measurement(prepared, db_session, logged_
     db_session.commit()
     body = logged_client.get(f"/brani/{master.track_id}").text
     assert "True peak 0.28 dBTP" in body
+    assert f"Master attivo da confermare · v{master.version} · Da correggere" in body
+    assert 'aria-controls="file" title="Da correggere"' in body
     assert f'data-peak-panel="{master.id}"' in body
     assert "chain-loop" not in body
 
@@ -628,6 +630,14 @@ def test_dossier_compares_original_and_master_automatically(
             f'data-spectrum="{current.id}" data-spectrum-reference="{peer.id}"' in body
         )
     assert body.count('class="studio-format"') == 2
+
+    archive.select_master(db_session, master, user.id)
+    db_session.commit()
+    body = logged_client.get(f"/brani/{master.track_id}").text
+    assert f"Master definitivo · v{master.version} · Da misurare" in body
+    assert f'aria-controls="technical-{master.id}" checked' in body
+    assert f'data-technical-version="{derived.id}" hidden' in body
+    assert f"Master definitivo · v{derived.version}" not in body
 
 
 def test_capacity_used_is_json_safe_int_not_decimal(prepared, db_session, logged_client):

@@ -558,9 +558,7 @@ def detail(session: Session, track: Track, user_id: int) -> dict:
         )
     )
     # The technical state of the active master joins the delivery checklist.
-    active_validation = next(
-        (row["validation"] for row in media if row["selected_master"]), None
-    )
+    active_validation = media_by_id[selected.id]["validation"] if selected else None
     release_items: list[dict[str, Any]] = [
         {
             "id": release.id,
@@ -969,6 +967,22 @@ def dossier(
             ("promozione", "Testo o video promozionale preparato", False),
         )
     ]
+    # The Audio tab shows the verdict, independently of workflow completion.
+    active = next(
+        (row for row in info["media"] if row["selected_master"] and row["available"]),
+        None,
+    )
+    if active:
+        verdict = active["validation"]
+        info["tab_status"]["file"] = {
+            "code": "ready" if verdict and verdict["validated"] else "todo",
+            "label": translate(verdict["label"] if verdict else "Awaiting measurement"),
+        }
+    elif info["audio_studio"]:
+        info["tab_status"]["file"] = {
+            "code": "todo",
+            "label": translate("No active master"),
+        }
     checklist.append(
         {
             "tab": "release",

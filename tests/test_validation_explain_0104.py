@@ -86,6 +86,17 @@ def test_unknown_format_is_not_measured_and_does_not_fail():
     fmt = result["levels"]["mandatory"][0]
     assert fmt["key"] == "format" and fmt["ok"] is None
     assert result["state"] == "ready"
+    assert not result["validated"]
+    assert result["label"] == "Incomplete measurements"
+
+
+def test_validation_requires_complete_measurements():
+    partial = master_validation.assess(GOOD_FORMAT, None, clean(), [], "Pop")
+    assert partial["validated"] is False
+    rows = delivery_checks.rows({"tracks": [], "release": {}}, [], partial)
+    assert rows[1]["state"] == "check" and not rows[1]["missing"]
+    full = master_validation.assess(GOOD_FORMAT, clean(), None, [], "Pop")
+    assert full["validated"] and full["label"] == "Validated"
 
 
 def test_no_measures_no_state():
@@ -192,7 +203,8 @@ def test_page_shows_the_state_with_its_three_levels(
     panel = page.split("validation-panel", 1)[1].split("</section>", 1)[0]
     # METRICS ha 3 punti di clipping: e' un problema del file.
     assert 'data-validation="issue"' in page
-    assert "Problema tecnico rilevante" in panel
+    assert "Da correggere" in panel
+    assert "Puoi comunque consegnare" in panel
     assert "Requisiti del file" in panel and "Riferimento delle piattaforme" in panel
     assert "Il tuo profilo" in panel and "Nessun clipping" in panel
     assert "lo decidi tu" in panel
