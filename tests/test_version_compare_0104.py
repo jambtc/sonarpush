@@ -155,6 +155,7 @@ def test_page_compares_two_versions_with_matched_listening(
     page = logged_client.get(f"/brani/{track.id}").text
     block = page.split("data-version-compare", 1)[1].split("</section>", 1)[0]
     assert "Confronta due versioni" in block
+    assert "Una LRA più bassa" in block
     assert f'src="/api/catalog/media/{first.id}/preview" data-ab-track="a"' in block
     assert f'src="/api/catalog/media/{second.id}/preview" data-ab-track="b"' in block
     # -15,05 contro -17,05 LUFS: A si abbassa di 2 dB, B non si alza mai.
@@ -227,6 +228,8 @@ def test_comparison_prompt_never_picks_a_version(monkeypatch):
     assert result["text"].startswith("B e'")
     assert "Non dire quale versione e' migliore" in seen["prompt"]
     assert "Non proporre correzioni" in seen["prompt"]
+    assert "al primo uso" in seen["prompt"]
+    assert "più calma" in seen["prompt"]
     monkeypatch.setattr(master_explain, "generate", lambda prompt: "B sale di 4.4 dB.")
     with pytest.raises(master_explain.ExplainError):
         master_explain.explain_comparison(_pair(), _tx)
