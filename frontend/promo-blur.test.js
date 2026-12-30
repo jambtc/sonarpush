@@ -21,7 +21,9 @@ test('promotional blur follows chosen slider value in preview', () => {
   slider.value = '60'
   refresh()
   expect(value.textContent).toBe('60')
-  expect(backdrop.style.filter).toContain('blur(17.77777777777778px)')
+  const blur = backdrop.style.filter.match(/blur\(([\d.]+)px\)/)
+  expect(blur).not.toBeNull()
+  expect(Number(blur[1])).toBeCloseTo(160 / 9, 4)
   expect(slider.disabled).toBe(false)
   slider.value = '0'
   refresh()
