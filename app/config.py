@@ -1,14 +1,18 @@
 """Configurazione applicativa, interamente derivata da .env (SIP-0003)."""
 
 from functools import lru_cache
+from ipaddress import ip_address
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", hide_input_in_errors=True,
+    )
 
     # Applicazione
     sp_env: str = "dev"
@@ -17,6 +21,40 @@ class Settings(BaseSettings):
     sp_base_url: str = "http://localhost:30210"
     sp_secret_key: str = "change-me-secret-key"
     tz: str = "Europe/Rome"
+
+    @model_validator(mode="after")
+    def valid_production_base_url(self):
+        if self.sp_env.strip().lower() not in {"prod", "production"}:
+            return self
+        message = "SP_BASE_URL must be a public HTTPS origin in production"
+        try:
+            url = urlsplit(self.sp_base_url)
+            host = (url.hostname or "").rstrip(".").lower()
+            if (
+                url.scheme != "https"
+                or not host
+                or "." not in host
+                or host == "localhost"
+                or host.endswith((".localhost", ".local"))
+                or url.username is not None
+                or url.password is not None
+                or url.path not in {"", "/"}
+                or url.query
+                or url.fragment
+                or url.port not in {None, 443}
+                or any(c.isspace() or ord(c) == 92 for c in self.sp_base_url)
+            ):
+                raise ValueError(message)
+            try:
+                address = ip_address(host)
+            except ValueError:
+                pass
+            else:
+                if not address.is_global:
+                    raise ValueError(message)
+        except ValueError:
+            raise ValueError(message) from None
+        return self
 
     # Database
     db_host: str = "postgres"

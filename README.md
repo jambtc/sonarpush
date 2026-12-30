@@ -109,6 +109,12 @@ docker compose up -d
 
 Applicazione disponibile su `http://localhost:30210`.
 
+In production, set `SP_ENV=prod` and `SP_BASE_URL` to the public HTTPS origin.
+Startup rejects local, insecure or malformed production origins. The production
+workflow sets `https://sonarpush.jamprojects.it` for API, worker and beat through
+Compose, overriding stale `.env` values without modifying that file. Public
+canonical, Open Graph, JSON-LD, robots and sitemap URLs use this origin.
+
 L'entrypoint attende Postgres e Redis, applica le migrazioni e crea l'utente
 iniziale. Le credenziali di accesso sono `SP_ADMIN_EMAIL` e
 `SP_ADMIN_PASSWORD` in `.env`, generate da `gen-secrets.sh`.
