@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -104,6 +104,17 @@ class Settings(BaseSettings):
     sp_mp3_export_ttl_hours: int = Field(default=24, ge=1, le=72)
     sp_mp3_export_id3_version: Literal[3, 4] = 3
     sp_mp3_export_cover_max_px: Literal[256, 512, 1000] = 512
+
+    @field_validator(
+        "sp_mp3_export_id3_version", "sp_mp3_export_cover_max_px", mode="before"
+    )
+    @classmethod
+    def parse_mp3_export_number(cls, value: object) -> object:
+        # Environment values are strings, which numeric Literal fields reject.
+        # Only exact documented forms are converted; Literal still validates.
+        if isinstance(value, str) and value in {"3", "4", "256", "512", "1000"}:
+            return int(value)
+        return value
 
     # Equalizzatore grafico a preset (SIP-0030): catena DSP fissa, nessun
     # riferimento richiesto. Riusa il profilo loudness/true-peak di SIP-0024.
