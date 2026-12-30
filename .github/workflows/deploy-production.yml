@@ -52,6 +52,9 @@ jobs:
 
           test -d "${APP_PATH}/.git" || { echo "Repository not found at ${APP_PATH}"; exit 1; }
           cd "${APP_PATH}"
+          # Explicit deployment values override stale or missing .env entries.
+          export SP_ENV=prod
+          export SP_BASE_URL=https://sonarpush.jamprojects.it
           test -f docker-compose.yml || { echo "docker-compose.yml not found in ${APP_PATH}"; exit 1; }
           test -f .env || { echo ".env not found in ${APP_PATH}"; exit 1; }
 

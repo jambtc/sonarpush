@@ -23,6 +23,8 @@ services:
       - .env
     environment:
       - SP_ROLE=api
+      - SP_ENV=${SP_ENV:-dev}
+      - SP_BASE_URL=${SP_BASE_URL:-http://localhost:30210}
     depends_on:
       - postgres
       - redis
@@ -54,6 +56,8 @@ services:
       - .env
     environment:
       - SP_ROLE=worker
+      - SP_ENV=${SP_ENV:-dev}
+      - SP_BASE_URL=${SP_BASE_URL:-http://localhost:30210}
     depends_on:
       - postgres
       - redis
@@ -76,6 +80,8 @@ services:
       - .env
     environment:
       - SP_ROLE=beat
+      - SP_ENV=${SP_ENV:-dev}
+      - SP_BASE_URL=${SP_BASE_URL:-http://localhost:30210}
     depends_on:
       - postgres
       - redis
