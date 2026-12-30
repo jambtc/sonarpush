@@ -110,14 +110,17 @@ def create(session: Session, user_id: int, **fields) -> BusinessParty:
 def update(
     session: Session, party: BusinessParty, user_id: int, **fields
 ) -> BusinessParty:
-    _apply(party, **fields)
+    # Validate a transient candidate before a query can autoflush the real row.
+    candidate = BusinessParty()
+    _apply(candidate, **fields)
     clash = session.scalar(
         select(BusinessParty).where(
-            BusinessParty.name_key == party.name_key, BusinessParty.id != party.id
+            BusinessParty.name_key == candidate.name_key, BusinessParty.id != party.id
         )
     )
     if clash:
         raise BusinessPartyError("Esiste già un soggetto con questo nome.")
+    _apply(party, **fields)
     session.add(
         AuditEvent(
             kind="business_party.updated",
