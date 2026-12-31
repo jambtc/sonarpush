@@ -13,6 +13,28 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from app.agents.llm import generate
+from app.services.generation import digest
+
+
+def input_key(media: dict, profile: dict) -> str:
+    """Bind generated prose to the exact version, analysis and effective profile."""
+    fields = ("id", "version", "sha256", "technical", "metrics", "metrics_revision",
+              "loudness", "advice", "validation", "overs", "lossless")
+    return digest(["explanation-v2", {key: media.get(key) for key in fields}, profile])
+
+
+def comparison_key(cmp: dict, profile: dict) -> str:
+    return digest([input_key(cmp["a"], profile), input_key(cmp["b"], profile)])
+
+
+def current(result: dict | None, key: str) -> dict | None:
+    """Old or stale prose remains stored but is never presented as current."""
+    if not result or result.get("input_key") != key:
+        return None
+    if not result.get("text") or not result.get("created_at"):
+        return None
+    return result
+
 
 MAX_WORDS = 160
 TOLERANCE = 0.051
@@ -163,6 +185,7 @@ def explain(media: dict, profile: dict, tx: Translate) -> dict:
     return {
         "text": _written(fact_lines, prompt(fact_lines)),
         "profile_id": profile["id"],
+        "input_key": input_key(media, profile),
         "created_at": datetime.now(UTC).isoformat(),
     }
 

@@ -1397,6 +1397,7 @@
     const run = block.querySelector('[data-explain-run]');
     const text = block.querySelector('[data-explain-text]');
     const note = block.querySelector('[data-explain-note]');
+    const context = block.querySelector('[data-explain-context]');
     const error = block.querySelector('[data-explain-error]');
     run.addEventListener('click', async () => {
       const label = run.textContent;
@@ -1410,6 +1411,10 @@
         text.textContent = data.text;
         text.hidden = false;
         note.hidden = false;
+        if (context) {
+          context.textContent = data.context_label || '';
+          context.hidden = !data.context_label;
+        }
       } catch (failure) {
         error.textContent = failure.message;
         error.hidden = false;

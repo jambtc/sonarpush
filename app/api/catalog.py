@@ -155,7 +155,7 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
     profile = mastering_profiles.resolve(track.mastering_profile if track else None)
     advice = _advice(session, media, track, metrics_row, measure)
     lossless = loudness.lossless_eligibility(media) if media.role == "master" else None
-    return {
+    result = {
         "id": media.id,
         "role": media.role,
         "version": media.version,
@@ -181,11 +181,7 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         "overs": master_advice.overs(metrics_row.metrics, profile["true_peak_ceiling"])
         if metrics_row is not None and track is not None
         else None,
-        # Spiegazione dell'LLM, solo se scritta con il profilo attuale (fase 8).
-        "explanation": metrics_row.explanation
-        if metrics_row is not None
-        and (metrics_row.explanation or {}).get("profile_id") == profile["id"]
-        else None,
+        "metrics_revision": metrics_row.created_at.isoformat() if metrics_row else None,
         # Pronto, con osservazioni, da correggere o con un problema (fase 7).
         "validation": master_validation.assess(
             {"lossless": lossless},
@@ -223,6 +219,15 @@ def media_dict(session: Session, media: TrackMedia) -> dict:
         # Promotional, YouTube or Canvas, with format and expiry (SIP-0099).
         "video_kind": video_kinds.describe(media),
     }
+    explanation = master_explain.current(
+        metrics_row.explanation if metrics_row else None,
+        master_explain.input_key(result, profile),
+    )
+    result["explanation"] = (
+        _explanation_payload(explanation, [media.version], profile)
+        if explanation else None
+    )
+    return result
 
 
 # Che cos'e' un file, detto a parole invece che col nome del ruolo.
@@ -882,6 +887,10 @@ def dossier(
         request.query_params.get("compare_a"),
         request.query_params.get("compare_b"),
     )
+    if info["version_compare"] is not None:
+        info["version_compare"]["explanation"] = _stored_comparison(
+            track, info["version_compare"],
+        )
     release_by_id = {row["id"]: row for row in info["releases"]}
     requested_release_id = request.query_params.get("release_id", "")
     try:
@@ -2912,6 +2921,35 @@ def _tx(text: dict) -> str:
     return translate_format(text["key"], params) if params else translate(text["key"])
 
 
+def _explanation_payload(result: dict, versions: list[int], profile: dict) -> dict:
+    key = ("Version {version} · {profile} · {when}" if len(versions) == 1
+           else "Versions {version} · {profile} · {when}")
+    return {
+        "text": result["text"],
+        "created_at": result["created_at"],
+        "context_label": translate_format(key, {
+            "version": " / ".join(f"v{version}" for version in versions),
+            "profile": translate(profile["name"]),
+            "when": derivative_origin.local_time(result["created_at"]),
+        }),
+    }
+
+
+def _comparison_slot(a: int, b: int, profile: dict) -> str:
+    return f"{a}:{b}:{profile['id']}"
+
+
+def _stored_comparison(track: Track, cmp: dict) -> dict | None:
+    profile = mastering_profiles.resolve(track.mastering_profile)
+    stored = (track.comparison_explanations or {}).get(
+        _comparison_slot(cmp["a"]["id"], cmp["b"]["id"], profile)
+    )
+    result = master_explain.current(stored, master_explain.comparison_key(cmp, profile))
+    return _explanation_payload(
+        result, [cmp["a"]["version"], cmp["b"]["version"]], profile,
+    ) if result else None
+
+
 @router.post(
     "/api/catalog/media/{media_id}/explanation",
     dependencies=[Depends(require_csrf)],
@@ -2938,6 +2976,16 @@ def explain_master(
         raise HTTPException(503, "L'IA non risponde: riprova piu' tardi.") from exc
     except master_explain.ExplainError as exc:
         raise HTTPException(422, str(exc)) from exc
+    session.expire_all()
+    session.refresh(row)
+    session.refresh(track)
+    session.refresh(media)
+    if result["input_key"] != master_explain.input_key(
+        media_dict(session, media), mastering_profiles.resolve(track.mastering_profile),
+    ):
+        raise HTTPException(
+            409, translate("The analysis changed. Generate the explanation again.")
+        )
     row.explanation = result
     session.add(
         AuditEvent(
@@ -2947,7 +2995,7 @@ def explain_master(
         )
     )
     session.commit()
-    return {"text": result["text"]}
+    return _explanation_payload(result, [media.version], profile)
 
 
 class ComparisonExplainIn(d.Input):
@@ -2965,11 +3013,7 @@ def explain_comparison(
     session: Session = Depends(get_session),
     user: User = Depends(require_user),
 ):
-    """Plain words on what changes between two master versions, on request.
-
-    Not stored: it belongs to the pair on screen, and the measurements it
-    tells are already on the page.
-    """
+    """Persist measured differences for this ordered pair and effective profile."""
     track = get(session, Track, track_id)
     if not get_settings().sp_llm_enabled:
         raise HTTPException(409, "Spiegazione non disponibile: l'IA e' spenta.")
@@ -2990,12 +3034,32 @@ def explain_comparison(
     cmp = version_compare.compare(
         media_dict(session, masters[payload.a]), media_dict(session, masters[payload.b])
     )
+    profile = mastering_profiles.resolve(track.mastering_profile)
+    input_key = master_explain.comparison_key(cmp, profile)
     try:
         result = master_explain.explain_comparison(cmp, _tx)
     except LlmUnavailable as exc:
         raise HTTPException(503, "L'IA non risponde: riprova piu' tardi.") from exc
     except master_explain.ExplainError as exc:
         raise HTTPException(422, str(exc)) from exc
+    session.expire_all()
+    track = session.scalars(select(Track).where(Track.id == track.id)
+                            .with_for_update().execution_options(populate_existing=True)).one()
+    for media in masters.values():
+        session.refresh(media)
+    profile = mastering_profiles.resolve(track.mastering_profile)
+    fresh = version_compare.compare(
+        media_dict(session, masters[payload.a]), media_dict(session, masters[payload.b])
+    )
+    if input_key != master_explain.comparison_key(fresh, profile):
+        raise HTTPException(
+            409, translate("The analysis changed. Generate the explanation again.")
+        )
+    result["input_key"] = input_key
+    track.comparison_explanations = {
+        **(track.comparison_explanations or {}),
+        _comparison_slot(payload.a, payload.b, profile): result,
+    }
     session.add(
         AuditEvent(
             kind="master.comparison_explanation",
@@ -3004,7 +3068,9 @@ def explain_comparison(
         )
     )
     session.commit()
-    return {"text": result["text"]}
+    return _explanation_payload(
+        result, [masters[payload.a].version, masters[payload.b].version], profile,
+    )
 
 
 class PromotionCopyIn(d.Input):
