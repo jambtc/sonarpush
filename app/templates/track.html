@@ -120,6 +120,7 @@
 <p class="sub">{{ translate('Only the file requirements are about the file: platforms adjust the volume on their own, and the profile is your choice. Which version becomes the master is up to you.') }}</p>
 {% if info.llm_enabled and media.get('metrics') %}{% set explanation = media.get('explanation') %}
 <div class="explain-block" data-explain="{{ media.id }}">
+<p class="sub" data-explain-context{% if not explanation %} hidden{% endif %}>{{ explanation.context_label if explanation else '' }}</p>
 <p class="explain-text" data-explain-text{% if not explanation %} hidden{% endif %}>{{ explanation.text if explanation else '' }}</p>
 <p class="sub" data-explain-note{% if not explanation %} hidden{% endif %}>{{ translate('Written by the AI from the measurements above: it adds no numbers and does not replace listening.') }}</p>
 <button type="button" class="btn-link" data-explain-run data-label-busy="{{ translate('Writing the explanation…') }}">{{ translate('Explain again') if explanation else translate('Explain it in plain words') }}</button>
@@ -164,9 +165,11 @@
 {% endif %}
 {% if info.llm_enabled and cmp.rows|selectattr('delta', 'ne', none)|list %}
 <div class="explain-block" data-explain data-explain-url="/api/catalog/tracks/{{ track.id }}/comparison-explanation" data-explain-body='{{ {"a": a.id, "b": b.id}|tojson|forceescape }}'>
-<p class="explain-text" data-explain-text hidden></p>
-<p class="sub" data-explain-note hidden>{{ translate('Written by the AI from the measured differences: it does not pick a version and does not replace listening.') }}</p>
-<button type="button" class="btn-link" data-explain-run data-label-busy="{{ translate('Writing the explanation…') }}">{{ translate('Explain the differences in plain words') }}</button>
+{% set explanation = cmp.get('explanation') %}
+<p class="sub" data-explain-context{% if not explanation %} hidden{% endif %}>{{ explanation.context_label if explanation else '' }}</p>
+<p class="explain-text" data-explain-text{% if not explanation %} hidden{% endif %}>{{ explanation.text if explanation else '' }}</p>
+<p class="sub" data-explain-note{% if not explanation %} hidden{% endif %}>{{ translate('Written by the AI from the measured differences: it does not pick a version and does not replace listening.') }}</p>
+<button type="button" class="btn-link" data-explain-run data-label-busy="{{ translate('Writing the explanation…') }}">{{ translate('Explain again') if explanation else translate('Explain the differences in plain words') }}</button>
 <p class="error" data-explain-error role="alert" hidden></p>
 </div>
 {% endif %}

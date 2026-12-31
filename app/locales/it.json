@@ -600,5 +600,8 @@
   "Open the analysis": "Apri l’analisi",
   "Check before publishing": "Verifica prima della pubblicazione",
   "Written by the AI from the measured differences: it does not pick a version and does not replace listening.": "Scritta dall’IA a partire dalle differenze misurate: non sceglie una versione e non sostituisce l’ascolto.",
-  "Explain the differences in plain words": "Spiegami le differenze in parole semplici"
+  "Explain the differences in plain words": "Spiegami le differenze in parole semplici",
+  "Version {version} · {profile} · {when}": "Versione {version} · {profile} · {when}",
+  "Versions {version} · {profile} · {when}": "Versioni {version} · {profile} · {when}",
+  "The analysis changed. Generate the explanation again.": "L’analisi è cambiata. Genera di nuovo la spiegazione."
 }

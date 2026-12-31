@@ -136,6 +136,8 @@ class Track(Base):
     # Profilo di mastering scelto dall'autore (SIP-0104): un riferimento
     # artistico, distinto da quello di piattaforma della normalizzazione.
     mastering_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Latest generated explanation per ordered version pair and profile.
+    comparison_explanations: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     music_style_analysis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     music_style_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     music_style_lyrics: Mapped[str | None] = mapped_column(Text, nullable=True)
