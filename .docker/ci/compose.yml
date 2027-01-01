@@ -1,0 +1,97 @@
+x-labels: &labels
+  sonarpush.test: "1"
+  sonarpush.test.run: ${SP_TEST_RUN:?Run scripts/check-local.sh}
+
+services:
+  api:
+    build:
+      context: ${SP_TEST_SOURCE:?}
+      dockerfile: .docker/api/Dockerfile
+      labels: *labels
+    labels: *labels
+    user: "${SP_TEST_UID:?}:${SP_TEST_GID:?}"
+    read_only: true
+    working_dir: /tmp
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - ${SP_TEST_RESULTS:?}/output:/results
+      - ${SP_TEST_SOURCE:?}:/source:ro
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: sonarpush_ci
+      DB_NAME_TEST: sonarpush_ci_test
+      DB_USER: sp_ci
+      DB_PASSWORD: isolated-ci-only
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      SP_ENV: dev
+      SP_SECRET_KEY: isolated-ci-only
+      SP_VAULT_PATH: /tmp/vault
+      SP_ARTWORK_PATH: /tmp/artwork
+      SP_TRACK_ARCHIVE_PATH: /tmp/archive
+      NUMBA_CACHE_DIR: /tmp/numba
+      XDG_CACHE_HOME: /tmp/cache
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mkdir /tmp/work
+        cp -R /source/. /tmp/work/
+        cd /tmp/work
+        mkdir -p app/static/dist
+        cp -R /opt/sonarpush-static-dist/. app/static/dist/
+        ruff check --no-cache .
+        mypy --cache-dir=/tmp/mypy app
+        alembic upgrade head
+        alembic check
+        pytest -o cache_dir=/tmp/pytest-cache --junitxml=/results/python.xml
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ${SP_TEST_SOURCE:?}
+      dockerfile: .docker/ci/frontend.Dockerfile
+      labels: *labels
+    labels: *labels
+    user: node
+    command: ["/bin/sh", "-ec", "npm run test:frontend && npm run build"]
+
+  postgres:
+    image: postgres:16-alpine
+    labels: *labels
+    environment:
+      POSTGRES_DB: sonarpush_ci
+      POSTGRES_USER: sp_ci
+      POSTGRES_PASSWORD: isolated-ci-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sp_ci -d sonarpush_ci"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  redis:
+    image: redis:7-alpine
+    labels: *labels
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+networks:
+  default:
+    labels: *labels
+    internal: true
+    ipam:
+      config:
+        - subnet: ${SP_TEST_SUBNET:?}
