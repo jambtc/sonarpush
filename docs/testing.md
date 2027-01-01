@@ -1,15 +1,42 @@
 # Testing
 
-I test girano nel container. Non serve Python sull'host.
+I test girano in container dedicati. Non serve Python sull'host.
 
 ```bash
-docker compose exec api pytest
-docker compose exec api pytest tests/test_vault.py -v
-docker compose exec api pytest tests/test_vault.py::test_destroy_is_idempotent
-docker compose exec api ruff check .
-docker compose exec api mypy app
-docker compose exec api alembic check   # modelli allineati alle migrazioni
+bash scripts/check-local.sh
 ```
+
+Il comando esegue build immagine, suite frontend e build, Ruff, mypy,
+Alembic upgrade/check e suite Python completa. Avviarlo come utente non root.
+Non apre porte HTTP: nessuna preview o istanza applicativa viene avviata.
+
+Ogni giro usa un progetto Compose casuale, con etichette `sonarpush.test=1`
+e `sonarpush.test.run=<run-id>`, PostgreSQL/Redis senza persistenza e test
+applicativi non root. Non legge il file `.env` locale e non monta archivi,
+socket Docker o volumi dell'applicazione. Le fixture devono mantenere ogni
+percorso scrivibile sotto `tmp_path`; le directory predefinite del runner
+sono comunque effimere.
+
+Una copia dei sorgenti congela il contenuto verificato, senza Git o configurazione
+locale; resta nella directory delle prove. Il container monta soltanto tale copia
+in lettura e la sottodirectory di output. La validazione del Compose applicativo
+usa esclusivamente i valori di esempio, senza avviare lo stack applicativo.
+
+Log, JUnit e codice d'uscita restano nella directory temporanea stampata.
+Il trap rimuove container, rete, volumi anonimi e tag immagini del solo giro,
+anche dopo errore o SIGINT/SIGTERM. Un errore di cleanup rende fallita una
+prova riuscita; non nasconde il codice originale di una prova fallita.
+Due giri hanno identità separate, ma evitare suite pesanti contemporanee.
+La rete interna usa un /28 casuale in 10.254.0.0/16, senza accesso esterno;
+Docker rifiuta sovrapposizioni con reti esistenti. In caso di conflitto il
+giro fallisce e ripulisce le proprie risorse; nessuna rete esistente cambia.
+
+SIGKILL, arresto dell'host o indisponibilità Docker impediscono il cleanup.
+In quel caso leggere `run-id` e `cleanup.log` nella directory delle prove;
+ispezionare le sole risorse con entrambe le etichette del giro prima di
+rimuoverle. Mai usare `docker system/image/volume prune` su questo host.
+Le vecchie risorse prive di etichette richiedono un censimento separato;
+non vengono cancellate dal runner.
 
 In CI gli stessi comandi girano su `ubuntu-latest` con Python 3.12, con
 Postgres e Redis come service container, piu' `alembic upgrade head`,

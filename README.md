@@ -173,12 +173,8 @@ Le migrazioni vengono applicate dall'entrypoint: non serve eseguirle a mano.
 ## Comandi di sviluppo
 
 ```bash
-# test
-docker compose exec api pytest
-
-# lint + type check
-docker compose exec api ruff check .
-docker compose exec api mypy app
+# test, lint, type check, migrazioni e build su servizi usa e getta
+bash scripts/check-local.sh
 
 # shell applicativa
 docker compose exec api python
